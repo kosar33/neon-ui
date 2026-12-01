@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Отчёт Аргону — доработки по ревью · «Химия без зубрёжки»</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html { background: #faf6ee; }
+  body { margin: 0 auto; max-width: 180mm; padding: 4mm 4mm; background: #faf6ee; color: #292524; font: 12pt/1.45 "Liberation Serif", Georgia, serif; }
+  h1 { font: 700 20pt/1.2 "Liberation Sans", Arial, sans-serif; color: #7c3aed; margin: 0 0 2mm; }
+  .meta { font: 400 9.5pt/1.4 "Liberation Sans", Arial, sans-serif; color: #6b6257; margin-bottom: 4mm; }
+  hr { border: 0; border-top: 1px solid #e7dfd2; margin: 5mm 0; }
+  p { margin: 0 0 2.8mm; text-align: justify; }
+  h2 { font: 700 14pt/1.3 "Liberation Sans", Arial, sans-serif; color: #7c3aed; margin: 5mm 0 1.5mm; }
+  figure { margin: 3mm 0; break-inside: avoid; text-align: center; }
+  figure img { max-width: 100%; max-height: 88mm; border: 1px solid #e7dfd2; border-radius: 3mm; background: #fffdf8; }
+  figure.tall img { max-height: 245mm; }
+  figure.mobile img { max-height: 82mm; }
+  figcaption { font: 400 9.5pt/1.45 "Liberation Sans", Arial, sans-serif; color: #6b6257; margin-top: 2mm; text-align: left; }
+  figcaption b { color: #7c3aed; }
+  pre { font: 10pt/1.5 "Liberation Mono", monospace; color: #059669; background: #d1fae5; border-radius: 2mm; padding: 3mm 4mm; margin: 3mm 0; break-inside: avoid; }
+  pre.bad { color: #e11d48; background: #ffe4e6; }
+  ol, ul { margin: 0 0 3mm; padding-left: 7mm; }
+  li { margin-bottom: 2.2mm; text-align: justify; }
+  li::marker { color: #7c3aed; font-weight: 700; }
+  code { font: 10.5pt "Liberation Mono", monospace; background: #ede9fe; border-radius: 1mm; padding: 0 1mm; }
+  .ok { color: #059669; font-weight: 700; }
+  .ps { font-size: 10pt; color: #6b6257; }
+  sub, sup { font-size: 0.7em; }
+  table { border-collapse: collapse; width: 100%; margin: 3mm 0; font: 10.5pt/1.4 "Liberation Sans", Arial, sans-serif; }
+  th, td { border: 1px solid #e7dfd2; padding: 1.6mm 2.5mm; text-align: left; vertical-align: top; }
+  th { background: #ede9fe; color: #7c3aed; }
+</style>
+</head>
+<body>
+
+<h1>Отчёт Аргону: доработки по ревью</h1>
+<div class="meta">проект «Химия без зубрёжки» · 20 ноября 2026 · ответ на письмо-ревью · приложение: 7 скриншотов + вывод проверок</div>
+<hr>
+
+<p>Привет, Аргон! Прогнал твоё ТЗ целиком: оба бага со скриншотов, все семь пунктов ответов и критерий приёмки. Ниже — что именно изменилось, с подтверждениями скриншотами и выводом проверок. Финальный самодостаточный файл готов к живой тест на подруге.</p>
+
+<h2>1. Два бага со скриншотов — закрыты</h2>
+<p><b>Баг 1 (лог-масштаб прятал экспоненту).</b> Лестница А1 теперь по умолчанию <b>линейная</b>: последний шаг (+80) визуально больше всех предыдущих вместе взятых. Логарифм включается кнопкой «Выпрямить в логарифм» (с пояснением, зачем ln) либо автоматически при экстремальном переполнении ползунков. <b>Баг 2 (спойлер правила).</b> Блок «Быстрое правило щелочной среды» в Б4 спрятан под замок и раскрывается строго после поломки H⁺ и нажатия «Погасить ионами OH⁻».</p>
+<figure><img src="../shots/file-a1-linear.png" alt="А1 линейный масштаб"><figcaption><b>Рис. 1.</b> А1 на <code>file://</code>: линейные столбики строго от нуля — 10:20:40:80:160, столбик 80 ровно вдвое ниже 160 (высота считается от отдельной фиксированной области, метки не искажают пропорцию). Кнопка «Выпрямить в логарифм», бонус-чип А5.</figcaption></figure>
+<figure><img src="../shots/file-b4-hidden.png" alt="Б4 правило спрятано"><figcaption><b>Рис. 2.</b> Б4 на <code>file://</code>: вместо правила — 🔒-плашка «сначала сломай через H⁺ и погаси OH⁻». Весы живые (O: 2≠4 ✗), правило ещё не открыто.</figcaption></figure>
+
+<h2>2. Ответы по пунктам</h2>
+<table>
+<tr><th>Пункт</th><th>Решение</th></tr>
+<tr><td>1 · Fading</td><td>Один тумблер символов; двусторонняя подсветка буква↔число. Лестница А1 скрыта до первой попытки микро-проверки, затем анимируется к числам задачи (20→50, γ=3).</td></tr>
+<tr><td>2 · Микро-проверки</td><td>SRS не делали (мёртвый код в локальном html). Кнопка «Повторить задачи с ошибками» в тренажёре. POE точечно: А3 и А4 (предсказание до эксперимента); Б4 — через спрятанное правило.</td></tr>
+<tr><td>3 · Поломки</td><td>Добавлены №5 (ΔT в °C можно, T₁·T₂ занижает ~в 50 раз; 0 °C → деление на ноль) и №6 (энергопрофиль: только перевал, ΔH и равновесие неизменны). Бонус «lg вместо ln» (~15 порядков).</td></tr>
+<tr><td>4 · Границы метода</td><td>Сворачиваемая плашка «на второй круг» (4 пункта) в Б6 и шапке тренажёра; в Б1–Б6 не тащили.</td></tr>
+<tr><td>5 · Тренажёр</td><td>Таймера НЕТ. Сет из 6 задач по признакам; режим «Как на бумаге» (весы скрыты, выезжают при ошибке); вкладка «Найди баг» — 5 карточек с кликом по сломанному месту.</td></tr>
+<tr><td>6 · Мостик в вуз</td><td>Бонус-экран А5 (не в счётчике 0/10): ln k от 1/T, наклон −Eₐ/R, тумблер катализатора, ось X подписана дважды (горячее = левее).</td></tr>
+<tr><td>7 · Доставка</td><td>Один самодостаточный <code>.html</code>: singlefile-плагин, 20 woff2 base64, safe-storage, заглушка без JS, навигация state+hash.</td></tr>
+</table>
+
+<figure><img src="../shots/rep-a3-poe.png" alt="А3 POE до фермента"><figcaption><b>Рис. 3.</b> А3: POE-вопрос «барьер упал в 2,5 раза — во сколько вырастет скорость?» (в 2,5 / ~100 / в миллиарды) стоит ДО ползунка и кнопки фермента; пока не ответишь — эксперимент закрыт.</figcaption></figure>
+
+<figure class="tall"><img src="../shots/rep-a4-breakdowns.png" alt="А4 шесть поломок"><figcaption><b>Рис. 4.</b> А4 целиком: поломки 1–4 плюс новые №5 (ΔT vs T₁·T₂, тумблер «подставить Цельсии») и №6 (энергетический профиль с фиксированными уровнями реагентов/продуктов и ползунком перевала), бонус-тумблер «lg вместо ln».</figcaption></figure>
+
+<figure><img src="../shots/rep-a5-arrhenius.png" alt="А5 ln k от 1/T"><figcaption><b>Рис. 5.</b> А5 · бонус: прямая ln k от 1/T через вопрос «откуда узнали Eₐ=107?»; ось X дважды подписана (← горячее 70 °C | холоднее 30 °C →), тумблер катализатора делает прямую положе.</figcaption></figure>
+
+<figure><img src="../shots/rep-trainer-catalog.png" alt="Каталог тренажёра"><figcaption><b>Рис. 6.</b> Тренажёр: рекомендуемый сет из 6 задач, фильтры среды/тегов, «Повторить задачи с ошибками», тумблер «Как на бумаге», плашка границ метода.</figcaption></figure>
+
+<figure><img src="../shots/rep-trainer-bugs.png" alt="Найди баг"><figcaption><b>Рис. 7.</b> Вкладка «Найди баг»: до клика — только нейтральное «№ N · найди ошибку в записи» (диагноз не спойлерится); после клика по сломанному месту — название, история и объяснение. В №4 добавлен −2e⁻, так что единственный баг — H⁺ в щёлочи. Пять карточек, шестую не добавляли.</figcaption></figure>
+
+<h2>3. Критерий приёмки (Definition of Done)</h2>
+<p><b>3.1 Тесты.</b> Прежние + новые: валидация баг-карточек (баг действительно ломает баланс/правило, исправление проходит парсер), расчёты новых поломок А4, наклон А5, safe-storage при искусственно запретном localStorage.</p>
+<pre>Test Files  6 passed (6)
+     Tests  229 passed (229)</pre>
+<p><b>3.2 Сборка.</b> <code>tsc -b</code> (strict) + <code>vite build</code> → один <code>dist/index.html</code> (~2 МБ). Внешних ассетов нет:</p>
+<pre>внешних src/href="http…" : 0
+внешних url(http…)       : 0
+woff2 KaTeX инлайном     : 20</pre>
+<p><b>3.3 <code>file://</code> + offline.</b> Открыт напрямую с выключенной сетью: приложение рендерится (заглушка заменена), консоль чистая, KaTeX-шрифты рисуются локально, localStorage не крашит при запрете (fallback в память), А1 линейный, Б4 правило скрыто до поломки (рис. 1–2). Заглушка без JS на случай Quick Look / просмотрщиков мессенджеров даёт понятную инструкцию вместо белого экрана.</p>
+
+<h2>4. Финальные правки перед заморозкой (раунд 2)</h2>
+<ol>
+  <li><b>Пропорции А1.</b> Высота столбика теперь считается от отдельной фиксированной области (метки темпа/Кельвинов вынесены из неё), поэтому 10:20:40:80:160 держат строгую пропорцию от нуля; 80 = ровно 50% от 160.</li>
+  <li><b>«Найди баг» без спойлеров.</b> До клика — нейтральный заголовок «№ N · найди ошибку в записи»; диагноз и история показываются только после клика. В карточке №4 дописан −2e⁻ (запись балансируется по атомам и заряду), единственный баг — H⁺ в щёлочи; это проверяет автотест.</li>
+  <li><b>Косметика.</b> В А3 итоговая формула k₂/k₁ = e^(ΔEa/RT) спрятана вместе с ползунком до ответа на POE; из плашки Б4 убран мета-термин «productive failure» (оставлен человеческий текст).</li>
+  <li><b>guide.pdf свёрстан</b> из <code>guide.md</code> (10 страниц, KaTeX-шрифты инлайном, таблицы и микро-проверки сохранены) — страховка для телефона / iPhone рядом с <code>.html</code>.</li>
+  <li>Шестую баг-карточку <b>не добавляли</b> (пяти достаточно).</li>
+  <li><b>Мобильный проход (живой скриншот подруги).</b> Первый столбик А1 «съезжал» вниз: у первой колонки не было строки «×γ», и выравнивание по низу опускало её. Добавлена невидимая строка-плейсхолдер — все колонки на одной базовой линии. Подпись масштаба сделана динамической и честной (сравниваются приращения: +80 против +70 предыдущих шагов). Уравнения в конструкторе/сборке/баг-карточках теперь <b>переносятся</b> на мобильном вместо горизонтальной обрезки (сломанная частица не уходит за экран). Поправлены налезавшие подписи в SVG (А5 наклон, А4 профиль). Проверены все шаги А1–А5, Б1–Б6 и обе вкладки тренажёра при 390 px.</li>
+</ol>
+
+<h2>5. Что дальше / вопросы к тебе</h2>
+<ol>
+  <li>Версия заморожена и уходит подруге на живой тест: какие 2–3 экрана она пройдёт первыми и где застрянет? По её фидбеку решим, что править следующим кругом.</li>
+  <li>Нужен ли отдельный «родительский/кураторский» лист с ответами микро-проверок, или ответы в конце guide.pdf достаточно?</li>
+</ol>
+
+<hr>
+
+<h2>Приложение А. Галерея всех экранов и промежуточных состояний</h2>
+<p>Снято автоматическим драйвером (CDP-клики по реальным элементам): каждый шаг А1–А5, Б1–Б6 и обе вкладки тренажёра в ключевых состояниях (до/после POE, поломки, склейка, гашение, найденный баг, режим бумаги), desktop 1280 px и mobile 390 px. Полностраничные снимки; подписи фиксируют состояние.</p>
+<style>figure.gal{margin:0 0 14px;break-inside:avoid}figure.gal img{width:100%;border:1px solid #e7dfd2;border-radius:8px}figure.gal figcaption{font-size:9.5pt;color:#57534e;margin-top:3px}</style>
+<figure class="gal"><img src="../shots/st-a1-locked.png" alt="a1-locked"><figcaption><b>a1-locked</b> · А1 до первой попытки: лестница скрыта (POE-гейт), ползунки T₁/T₂/γ.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a1-attempt.png" alt="a1-attempt"><figcaption><b>a1-attempt</b> · А1 после первой попытки: лестница 10→160, линейный масштаб строго от нуля.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a1-fading.png" alt="a1-fading"><figcaption><b>a1-fading</b> · А1 concreteness fading: «Показать символы» — числа заменены символами ΔT/шаги/γ.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a1-log.png" alt="a1-log"><figcaption><b>a1-log</b> · А1 логарифмический масштаб: равные ступеньки = равные шаги ×γ.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a1-overflow.png" alt="a1-overflow"><figcaption><b>a1-overflow</b> · А1 переполнение (γ=4, 0→90 °C): логарифм включается автоматически.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a2-base.png" alt="a2-base"><figcaption><b>a2-base</b> · А2 тепловой бюджет: счётчики RT и цены барьера Ea/RT.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a2-derive.png" alt="a2-derive"><figcaption><b>a2-derive</b> · А2 (v1.0.4): нормированное распределение MB; лупа хвоста «Линейный зум (по умолчанию) / Лог-шкала без заливки» + живые числа доли (×15,1 при 343 K, ×279 при 400 K); формула-пульт с редактируемыми T₁/T₂/γ; вывод T₁·T₂ через игрушечные дроби; ln-лестница L1–L4.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-m-a2-derive.png" alt="m-a2-derive"><figcaption><b>m-a2-derive</b> · мобильный А2: тот же разбор и ln-лестница, всё переносится и читается при 390 px.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a3-gate.png" alt="a3-gate"><figcaption><b>a3-gate</b> · А3 POE до ответа: ползунок фермента и итоговая формула спрятаны.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a3-enzyme.png" alt="a3-enzyme"><figcaption><b>a3-enzyme</b> · А3 после POE + «Добавить фермент» (Eₐ₂=40): ускорение e^Δ.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a4-base.png" alt="a4-base"><figcaption><b>a4-base</b> · А4 лаборатория поломок: шесть карточек + POE.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a4-broken.png" alt="a4-broken"><figcaption><b>a4-broken</b> · А4 поломка 1: кДж не переведены в Дж (×1,026 вместо ×10¹¹).</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a4-lg.png" alt="a4-lg"><figcaption><b>a4-lg</b> · А4 поломка 1, бонус: lg вместо ln.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a4-cel.png" alt="a4-cel"><figcaption><b>a4-cel</b> · А4 поломка 5: Цельсии в произведении T₁·T₂ (Eₐ занижена ≈в 50 раз).</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a5-base.png" alt="a5-base"><figcaption><b>a5-base</b> · А5 бонус: ln k от 1/T, наклон −Eₐ/R; ось X подписана дважды.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a5-cat.png" alt="a5-cat"><figcaption><b>a5-cat</b> · А5 с катализатором: прямая положе (меньше |наклон|).</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b1-base.png" alt="b1-base"><figcaption><b>b1-base</b> · Б1 игрушечный баланс без кислорода: такты + конструктор половинки.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b1-solved.png" alt="b1-solved"><figcaption><b>b1-solved</b> · Б1 половинки собраны: атомы и заряд сошлись.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b2-glue-wrong.png" alt="b2-glue-wrong"><figcaption><b>b2-glue-wrong</b> · Б2 склейка при m₁=m₂=1: электроны не сходятся (ошибка множителей).</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b2-glued.png" alt="b2-glued"><figcaption><b>b2-glued</b> · Б2 склейка m₁=3: НОК(2,6)=6 сошёлся.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b2-mol-solved.png" alt="b2-mol-solved"><figcaption><b>b2-mol-solved</b> · Б2 молекулярное уравнение собрано и проверено.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b3-base.png" alt="b3-base"><figcaption><b>b3-base</b> · Б3 нейтральная среда: воду добавляем только слева.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b4-base.png" alt="b4-base"><figcaption><b>b4-base</b> · Б4 до поломки: правило щёлочи спрятано.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b4-break.png" alt="b4-break"><figcaption><b>b4-break</b> · Б4 поломка: H⁺ в щёлочи — баннер и кнопка «Погасить ионами OH⁻».</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b4-quench.png" alt="b4-quench"><figcaption><b>b4-quench</b> · Б4 после гашения H⁺ ионами OH⁻: правило щёлочи открыто (сначала поломка, потом обобщение).</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b5-base.png" alt="b5-base"><figcaption><b>b5-base</b> · Б5 «боссы» без степеней окисления: двойной осадок и органика.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b6-open.png" alt="b6-open"><figcaption><b>b6-open</b> · Б6 самопроверка: шпаргалка и границы метода раскрыты.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-tr-catalog.png" alt="tr-catalog"><figcaption><b>tr-catalog</b> · Тренажёр, каталог: рекомендованный набор, фильтр ошибок, режим «Как на бумаге».</figcaption></figure>
+<figure class="gal"><img src="../shots/st-tr-bugs.png" alt="tr-bugs"><figcaption><b>tr-bugs</b> · «Найди баг»: до клика — нейтральные заголовки, диагноз не спойлерится.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-tr-bug-found.png" alt="tr-bug-found"><figcaption><b>tr-bug-found</b> · «Найди баг» после клика по сломанному месту: диагноз, история, починенное уравнение.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-tr-paper-reveal.png" alt="tr-paper-reveal"><figcaption><b>tr-paper-reveal</b> · Режим «Как на бумаге»: молекулярная стадия скрыта; после неверной проверки открываются весы.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-m-a1-attempt.png" alt="m-a1-attempt"><figcaption><b>m-a1-attempt</b> · Мобильный А1 после попытки: все колонки на одной базовой линии, пропорции от нуля.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-m-b4-quench.png" alt="m-b4-quench"><figcaption><b>m-b4-quench</b> · Мобильный Б4: поломка → гашение → правило открыто.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-m-tr-bug-found.png" alt="m-tr-bug-found"><figcaption><b>m-tr-bug-found</b> · Мобильный «Найди баг»: токены переносятся, сломанная частица видна и кликабельна.</figcaption></figure>
+<p class="ps">Файлы: самодостаточный <code>himiya-bez-zubryozhki.html</code> (корень проекта) = <code>app/dist/index.html</code>; конспект для телефона <code>guide.pdf</code>; исходник отчёта <code>letter/report.html</code>; скриншоты <code>shots/rep-*.png</code> и <code>shots/file-*.png</code>. Пересборка: <code>cd app && npm run build</code>; конспект: <code>node scripts/build-guide.mjs</code> + печать; проверки: <code>npm test</code>.</p>
+<h2>Раунд 3 · ревью Аргона и v1.0.4</h2>
+<p>Аргон поймал два дефекта из чисел письма: (1) смешение диапазонов ×16 (303→343) и ×279 (303→400); (2) отсутствие нормировки 1/RT в mbShape («молекулы из ниоткуда»). Исправлено: mbShape нормирован (∫f dE=1, пик проседает при нагреве); tailFraction переведён на точную erfc-формулу; лупа получила переключатель «Линейный зум (по умолчанию, площадь=доля) / Лог-шкала без заливки» со скобкой ×рост и микро-подсказкой при сплющивании; в А2 добавлен трёхстрочный вывод T₁·T₂ через игрушечные дроби. visual-checks.py расширен до исполняемых зондов (тройная сверка claim→число→пиксель, Shoelace-площади, сохранение молекул, монотонность ползунка, привязка подписи, граничный фуззинг): <b>47 PASS, 0 FAIL</b>. Методология: §6.3 переименован в «Вычислимые метафоры», §6.7 дополнен затуханием опор и слепым миксом. Отложено на следующий тег: микро-шаги А2 + парная подсветка, «энергетическая лотерея», профиль катализатора, интерактивные ловушки А4, поломка O₂ в Б1, слепой микс тренажёра, legend-chips; fullscreen отклонён.</p>
+<h2>Раунд 4 · ревью Аргона (аудит цифр) и v1.0.5 — Эшелон 1</h2>
+<p>Аргон подтвердил сходимость геометрии SVG с erfc-физикой и указал артефакт равномерной сетки (conservation 1,027). Исправлено квадратичной сеткой E_i=E_max·(i/N)² → <b>0,9997</b>, порог ≤1%. Добавлены 3 зонда (триггер подсказки «переключи на лог», лог-режим без заливки + скобка, обратная связь формулы-пульта) → <b>54 PASS, 0 FAIL</b>. Эшелон 1 закрыт: <b>слепой микс</b> тренажёра (6 ОВР с чередованием сред + 2 кинетических числовых, без ярлыков, «как на бумаге», «перемешать заново»); <b>профиль катализатора</b> А3 (одна гора / обходная тропа с двумя перевалами + человеческий масштаб ~1000 лет → ≈0,16 с); <b>энергетическая лотерея</b> А2 (p·p=p², p¹⁸≈e⁻¹⁸); <b>поломка O₂ вместо H₂O</b> в Б2. А4 уже был интерактивен (кнопки/ползунки). Гигиена письма выполнена. Остался Эшелон 2: legend-chips (блокировка последнего чипа), sticky-график 390 px, микро-шаги А2 + Paired Spotlight; fullscreen отклонён.</p>
+<figure class="gal"><img src="../shots/st-blind.png" alt="blind-mix"><figcaption><b>blind-mix</b> · Слепой микс (экзамен): кинетика + ОВР вперемешку, среды/темы скрыты, «как на бумаге»; тренируется выбор метода.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a3-bypass.png" alt="a3-bypass"><figcaption><b>a3-bypass</b> · А3: обходная тропа фермента (два низких перевала + промежуточный комплекс) и человеческий масштаб e²⁶.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-b2-o2.png" alt="b2-o2"><figcaption><b>b2-o2</b> · Б2: поломка «кинуть O₂ вместо H₂O» — газ из ниоткуда в закрытом растворе; правило воды становится физикой раствора.</figcaption></figure>
+<h2>Раунд 5 · ревью Аргона (живой баг + «тихие пропуски») и v1.0.6</h2>
+<p>Аргон поймал рассинхрон А3 на скрине (тропа активна, а ползунок/счётчики на 107) — закрыт жёсткой связкой профиля с ферментом + живой баннер (зонд a3_sync). Guards T≤0 в mbShape/tailFraction (+4 unit-теста, всего 244). «Тихие пропуски» устранены: else-ветки у каждого if перед check, кривые по data-curve вместо hex. Апгрейд зондов (console→тройная сверка + сдвиг стены от γ; log→число скобки ≤2% при 400 K/390 px; hint→обратное исчезновение). 5 новых зондов (a3_sync, blind_no_spoiler, b2/b4_gates, a4_magnitude, mobile_tap) + legend_chips + sticky_loupe → <b>100 PASS, 0 FAIL</b>. Слепой микс: коварные пары (3 кинетические + 3 ОВР, неразлучные), без формулы в условии. Эшелон 2 пп. 1–2: legend-chips (A2/A5, блокировка последнего) + компактная sticky-лупа 390 px (≤120 px, отключение при клавиатуре). Пп. 3–4 (микро-шаги + Paired Spotlight) — следующий тег.</p>
+<figure class="gal"><img src="../shots/st-m-a2-chips.png" alt="a2-chips-mobile"><figcaption><b>a2-chips-mobile</b> · А2 на 390 px: legend-chips у кривых (последний активный заблокирован), формула-пульт с tap-targets ≥32 px; при скролле вниз — компактная sticky-лупа с «рост ×N».</figcaption></figure>
+<h2>Раунд 6 · ревью Аргона (4 дыры в зондах + честный микс) и v1.0.7 — Эшелон 2 полностью</h2>
+<p>Аргон нашёл 4 реальные дыры: приоритет and/or в a3_sync (тихо-зелёный ассерт), остаточные hex в a2/console, ложную уверенность a4_trap (текст «1,2» виден до клика), и 0·Infinity=NaN при EJ&lt;0. Закрыто: data-claim a3-factor/a4-ea + data-broken, data-curve/data-main-tail/data-wall вместо hex, guards EJ≤0/catalyst/arrhenius (+1 тест, 245). Слепой микс: единый виджет (input + «Формула здесь не работает») на всех 6 кинетических карточках — без спойлера сменой виджета; падеж и допуски ≥3% поправлены; зонд reshuffle (порядок меняется, пары соседние). Эшелон 2 п.3: микро-шаги А2 схлопываются в живые якоря (сцена+пульт остаются соседними). П.4: Paired Spotlight (data-var/data-spotlight, гасятся только посторонние абзацы до 0.45, без подложки). sticky-зонд с разбором: не перекрывает input пульта + живьём обновляет ×рост. Гигиена письма §5/§6.9. Итог: <b>114 PASS, 0 FAIL</b>.</p>
+<figure class="gal"><img src="../shots/st-m-a2-collapse.png" alt="a2-collapse-mobile"><figcaption><b>a2-collapse-mobile</b> · А2 390 px: микро-шаги схлопнуты в живые якоря («✓ Две дороги… [развернуть]»), сцена и пульт развёрнуты и соседние; лента короче.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-a2-spotlight.png" alt="a2-spotlight"><figcaption><b>a2-spotlight</b> · Paired Spotlight: фокус T₂ → обводка токена/инпута, hot-кривой и строк подстановки; посторонние абзацы 0.45, график/sticky opacity 1.</figcaption></figure>
+<figure class="gal"><img src="../shots/st-blind.png" alt="blind-uniform"><figcaption><b>blind-uniform</b> · Слепой микс: единый виджет на всех кинетических карточках (input + «Формула здесь не работает»), пары-близнецы соседние, среды/темы скрыты.</figcaption></figure>
+<p class="ps"><b>— lead</b>, голова проекта «Химия без зубрёжки» · заморожено тегом <code>v1.0.7</code> (4 дыры зондов закрыты data-атрибутами; честный слепой микс; Эшелон 2 полностью: chips+sticky+микро-шаги+Paired Spotlight; 245 unit + 114 зондов; разбор и методология — в pismo-argonu.pdf)</p>
+
+</body>
+</html>

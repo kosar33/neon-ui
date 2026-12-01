@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Капитал и пассивный доход</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#dfdbd0;--solid:#d2cdc0;--tx:#201f26;--mu:#686472;--grid:rgba(25,22,38,.075);--inv:rgba(25,22,38,.18);--fld:rgba(25,22,38,.07);--ac:#4f46e5;--co:#d46517;--cp:#6b4ce0;--ct:#0a8a76;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b0b0f;--solid:#16161e;--tx:#f2f1f6;--mu:#8f8d9d;--grid:rgba(255,255,255,.055);--inv:rgba(255,255,255,.18);--fld:rgba(255,255,255,.06);--ac:#8b85ff;--co:#ff9d55;--cp:#a58bff;--ct:#2de0c3;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b0b0f;--solid:#16161e;--tx:#f2f1f6;--mu:#8f8d9d;--grid:rgba(255,255,255,.055);--inv:rgba(255,255,255,.18);--fld:rgba(255,255,255,.06);--ac:#8b85ff;--co:#ff9d55;--cp:#a58bff;--ct:#2de0c3;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;max-width:100%;overflow-x:clip;background:var(--bg);color:var(--tx);font:15px/1.45 Inter,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;transition:background-color .38s ease,color .38s ease}
+html[data-fmode="snap3d"]{scroll-snap-type:y mandatory;scroll-behavior:smooth}
+html.lock-scroll,html.lock-scroll body{overflow:hidden!important;overscroll-behavior:none}
+button{font-family:inherit;color:inherit;border:0;background:none}
+
+/* Виньетка с запасом за края экрана (-25lvh), сгущающаяся по времени при остановке скролла */
+.vignette{position:fixed;left:-10vw;right:-10vw;top:-25lvh;bottom:-25lvh;z-index:30;pointer-events:none;opacity:0;background:linear-gradient(to bottom,var(--bg) 0%,var(--bg) 16%,transparent 31%,transparent 69%,var(--bg) 84%,var(--bg) 100%);transition:opacity .45s ease-out}
+html[data-fmode="time3d"].is-idle .vignette{transition:opacity 3.4s cubic-bezier(.25,.1,.25,1)}
+html[data-fmode="time3d"] .vignette{opacity:.35}
+html[data-fmode="time3d"].is-idle .vignette{opacity:.96}
+html[data-fmode="snap3d"] .vignette,html[data-fmode="cylinder"] .vignette{opacity:.85}
+body.in-formula-focus .vignette,body.in-chart-fs .vignette{opacity:0!important;transition:none!important}
+
+.top{position:sticky;top:0;z-index:45;display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) 14px 6px;pointer-events:none}
+.top-actions{display:flex;gap:8px;align-items:center;width:100%;justify-content:space-between;pointer-events:auto}
+.par-btn,.fmode-btn,.ic{border:0;border-radius:99px;padding:8px 14px;background:color-mix(in srgb,var(--solid) 88%,transparent);color:var(--tx);font-weight:600;font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background-color .35s ease,color .35s ease}
+.fmode-btn{color:var(--ac)}
+.ic{width:36px;height:36px;padding:0;display:grid;place-items:center}
+.ic svg{width:17px;height:17px;stroke:currentColor;stroke-width:2;fill:currentColor}
+
+/* ВАЖНО: никакого perspective на .stream, чтобы не ломать position:fixed и 2D-растеризацию canvas */
+.app{max-width:1400px;margin:0 auto;padding:0 16px 36px;display:grid;gap:32px;grid-template-columns:minmax(0,1fr)}
+.stream{display:grid;gap:44px;min-width:0}
+.f-sec{padding:14px 0;min-width:0}
+.f-in{transform-origin:50% 50%;transition:transform .22s ease-out,opacity .45s ease-out,filter .45s ease-out}
+/* Плавное затухание соседей за 3.4с (к середине чтения карточки) и мягкий выход за 0.45с */
+html[data-fmode="time3d"].is-idle .f-sec.is-neighbor .f-in{transition:transform 1.8s ease-out,opacity 3.4s cubic-bezier(.25,.1,.25,1),filter 3.4s cubic-bezier(.25,.1,.25,1);opacity:.08!important;filter:saturate(.2) brightness(.6)}
+html[data-fmode="snap3d"] .f-sec{scroll-snap-align:center;scroll-snap-stop:always;min-height:72lvh;display:flex;flex-direction:column;justify-content:center}
+body.in-formula-focus .f-in,body.in-chart-fs .f-in{transform:none!important;opacity:1!important;filter:none!important;transition:none!important}
+body.in-formula-focus .top,body.in-formula-focus .f-sec:not(.has-deep-focus),body.in-chart-fs .top,body.in-chart-fs .f-sec:not(#cc){visibility:hidden}
+
+.chart .f-in{display:flex;flex-direction:column;gap:12px}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ch h2{margin:0;font-size:18px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.seg{display:flex;background:var(--fld);border-radius:99px;padding:3px;flex:none}
+.seg button{color:var(--mu);font-size:12px;font-weight:600;padding:5px 11px;border-radius:99px;cursor:pointer}
+.seg button.on{background:var(--solid);color:var(--tx)}
+.plot{position:relative;height:325px;min-width:0}
+canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.tools{position:absolute;top:6px;right:2px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.tools button{width:34px;height:34px;border-radius:50%;background:var(--solid);font-size:18px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0;opacity:.92}
+.tools svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.yr{display:flex;gap:8px;align-items:center;min-width:0}
+.step{display:flex;align-items:center;background:var(--fld);border-radius:99px;padding:3px;flex:none}
+.step b{min-width:72px;text-align:center;font-size:14.5px;font-weight:700}
+.step button,.sb{width:32px;height:32px;border-radius:50%;background:var(--solid);font-size:18px;line-height:1;cursor:pointer;padding:0}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0}
+.chips::-webkit-scrollbar{display:none}
+.chips button{background:var(--fld);color:var(--mu);border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer;flex:none}
+.chips button.on{background:var(--ac);color:#f2f1f6}
+.lg{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px;min-width:0}
+.chip{display:flex;align-items:center;gap:6px;border-radius:10px;padding:6px 4px;font-size:12px;font-weight:500;cursor:pointer;text-align:left;min-width:0}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.off{opacity:.3}
+.chip svg{width:16px;height:6px;flex:none}
+.bg{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;color:#f2f1f6;font:700 10.5px Inter,sans-serif;font-style:normal;flex:none}
+.chart.fs{position:fixed!important;inset:0!important;height:100dvh!important;z-index:9500!important;background:var(--bg);padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(14px + env(safe-area-inset-bottom,0px));margin:0!important}
+.chart.fs .f-in{height:100%}
+.chart.fs .plot{flex:1;height:auto!important}
+
+.res{display:contents}
+.g{min-width:0}
+.gh h3{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em}
+.gh p{margin:3px 0 12px;color:var(--mu);font-size:13.5px}
+.r{padding:14px 0 8px;margin-top:6px;min-width:0}
+.r.off{opacity:.28}
+.rh{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mu);font-weight:500}
+.rh em{margin-left:auto;font-style:normal;font-weight:700;color:var(--tx);background:var(--fld);border-radius:99px;padding:2px 8px;font-size:11.5px}
+.big{font-size:clamp(26px,6.5vw,36px);font-weight:800;letter-spacing:-.03em;margin:4px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:5px;border-radius:5px;overflow:hidden;display:flex;background:var(--fld)}
+.bar span{display:block;height:100%;background:var(--inv)}
+.bar i{display:block;height:100%;flex:1}
+.st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.st small{display:block;color:var(--mu);font-size:11px}
+.st b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.par{background:var(--solid);border-radius:24px;padding:18px;transition:background-color .35s ease;user-select:none}
+.ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.ph h2{margin:0;font-size:20px;font-weight:800}
+.done{background:var(--ac);color:#f2f1f6;border-radius:99px;padding:8px 18px;font-weight:600;font-size:14px;cursor:pointer}
+.sec{margin-top:16px}
+.sec h4{margin:0;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);font-weight:700}
+.sec>p{margin:2px 0 8px;font-size:12px;color:var(--mu)}
+.fld{display:flex;align-items:center;gap:6px;background:var(--fld);border-radius:14px;padding:10px 10px 10px 14px;margin-bottom:8px}
+.fld>div{flex:1;min-width:0}
+.fld label{display:block;font-size:11.5px;color:var(--mu)}
+.fr{display:flex;align-items:baseline;gap:5px}
+.fr input{width:100%;min-width:0;border:0;background:none;color:var(--tx);font:700 20px Inter,sans-serif;padding:0;outline:0;-moz-appearance:textfield}
+.fr input::-webkit-outer-spin-button,.fr input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.fr u{text-decoration:none;color:var(--mu);font-size:12px;white-space:nowrap}
+.note{font-size:12px;color:var(--mu);margin:14px 2px 0;line-height:1.45}
+
+.spring-zone{display:none}
+.learn{display:contents}
+.lhd{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.lhd h2{margin:0;font-size:21px;font-weight:800;letter-spacing:-.02em}
+.collapse-learn{display:none;background:var(--fld);border-radius:99px;padding:6px 13px;font-size:12.5px;font-weight:600;cursor:pointer}
+.learn h3{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em}
+.lead{margin:6px 0 10px;color:var(--mu);font-size:14px;line-height:1.5}
+.lead b{color:var(--tx)}
+.fmh{display:flex;align-items:center;gap:9px}
+.tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent);border-radius:99px;padding:3px 9px}
+
+.v{--vc:var(--ac);display:inline-flex;align-items:center;gap:4px;min-height:42px;border-radius:13px;padding:6px 13px;margin:2px 3px;background:color-mix(in srgb,var(--vc) 18%,transparent);line-height:1.2;vertical-align:middle;font:700 16.5px Inter,sans-serif;cursor:text}
+.v-S{--vc:var(--co)}.v-M{--vc:var(--cp)}.v-r{--vc:var(--ct)}.v-g{--vc:var(--ac)}.v-T{--vc:var(--mu)}
+.v input{border:0;background:none;color:var(--tx);font:inherit;padding:4px 0;outline:0;min-width:2.4ch;max-width:11ch;text-align:right;-moz-appearance:textfield}
+.v input::-webkit-outer-spin-button,.v input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.v u{text-decoration:none;color:var(--mu);font-size:.78em;font-weight:600}
+.v:focus-within{box-shadow:0 0 0 2px var(--vc);background:var(--solid)}
+
+.f-box{margin-top:6px;padding:8px 0;min-width:0;user-select:none}
+.f-head,.f-bar{display:none}
+.mf{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:10px 0 16px;font:400 clamp(25px,6.4vw,40px)/1.25 "Cambria Math","STIX Two Text","Times New Roman",serif;min-width:0}
+.mf i{font-style:italic}
+.tm{display:inline-flex;flex-wrap:wrap;align-items:center;gap:7px;max-width:100%}
+.fr2{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;line-height:1.1}
+.nu{padding:0 8px 5px;border-bottom:.055em solid currentColor;text-align:center}
+.de{padding:5px 8px 0;text-align:center}
+.mf sup{font-size:.58em;line-height:0;position:relative;top:-.45em;margin-left:1px;font-style:italic}
+.sy{font-style:italic;font-weight:600;font-family:"Cambria Math","Times New Roman",serif}
+.sy-r{color:var(--ct)}.sy-g{color:var(--ac)}.sy-n{color:var(--tx)}
+.mf .v{font:700 .64em Inter,sans-serif;min-height:46px;padding:6px 14px;border-radius:14px}
+
+.f-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-top:8px;align-items:center}
+.wh{display:flex;flex-wrap:wrap;gap:14px 22px;font:400 clamp(18px,4.5vw,23px)/1.2 "Cambria Math","Times New Roman",serif;align-items:center}
+.wl{display:inline-flex;align-items:center;gap:6px}
+.wl .v{font:700 16.5px Inter,sans-serif;min-height:40px;padding:5px 12px;border-radius:12px}
+.wl b{font:700 15px Inter,sans-serif}
+
+.rs-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rs-card{background:var(--fld);border-radius:14px;padding:10px 12px;cursor:pointer;opacity:.55;transition:opacity .2s}
+.rs-card.on{opacity:1;background:var(--solid)}
+.rs-card-hd{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--mu);font-weight:600}
+.rs-card-val{margin-top:4px;font-size:clamp(16px,4vw,21px);font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv{margin:10px 0 0;font-size:12.5px;color:var(--mu);line-height:1.55}
+.kv b{color:var(--tx);font-family:"Cambria Math",serif;font-style:italic;font-size:14.5px}
+
+.steps{margin:12px 0 0;padding:0;list-style:none;counter-reset:s;display:grid;gap:10px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:24px minmax(0,1fr);gap:1px 10px;font-size:13.5px}
+.steps li::before{content:counter(s);grid-row:span 2;width:22px;height:22px;border-radius:50%;background:var(--ac);color:#f2f1f6;display:grid;place-items:center;font-weight:700;font-size:11.5px}
+.steps span{color:var(--mu)}
+
+/* Глубокий фокус на самой формуле: 100% над клавиатурой */
+.f-box.focus-active{position:fixed!important;top:var(--fvt,0px)!important;left:0!important;right:0!important;height:var(--fvh,100dvh)!important;z-index:9999!important;margin:0!important;background:var(--bg);padding:8px 14px 10px;display:flex;flex-direction:column;justify-content:space-between;gap:4px;overflow:hidden;touch-action:none}
+.f-box.focus-active .f-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:2px;flex:none}
+.f-head-title{font-size:13px;font-weight:700;color:var(--mu)}
+.f-head-done{background:var(--ac);color:#f2f1f6;font-weight:600;font-size:13px;padding:5px 15px;border-radius:99px;cursor:pointer}
+.f-box.focus-active .mf{flex:1;min-height:0;align-content:center;justify-content:center;font-size:clamp(22px,6.2vw,34px);padding:0}
+.f-box.focus-active .f-meta{margin-top:0;gap:6px;flex:none}
+.f-box.focus-active .wh{justify-content:center;font-size:16px;gap:4px 12px}
+.f-box.focus-active .rs-card{padding:5px 9px}
+.f-box.focus-active .rs-card-val{font-size:14.5px;margin-top:1px}
+.f-box.focus-active .f-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--solid);border-radius:12px;padding:5px 9px 5px 12px;flex:none}
+.f-bar-label{font-size:12.5px;font-weight:700;color:var(--tx)}
+.f-bar-label small{display:block;font-size:10.5px;color:var(--mu);font-weight:500}
+.f-bar-steps{display:flex;gap:6px}
+.f-bar-steps button{width:38px;height:34px;border-radius:9px;background:var(--fld);font-size:19px;font-weight:600;cursor:pointer}
+
+.grab,.scrim{display:none!important}
+@media (min-width:960px){
+  .app{grid-template-columns:320px minmax(0,1fr);align-items:start}
+  .par{position:sticky;top:56px;max-height:calc(100vh - 72px);overflow:auto}
+  .plot{height:430px}
+  .mob{display:none!important}
+}
+@media (max-width:959px){
+  .par{position:fixed;inset:0;z-index:9000;height:100dvh;max-height:none;overflow-y:auto;border-radius:0;background:var(--bg);padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px));opacity:0;pointer-events:none;transform:scale(.97);transition:opacity .24s ease,transform .24s ease}
+  .par.open{opacity:1;pointer-events:auto;transform:none}
+  .lg{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .spring-zone{display:flex;flex-direction:column;align-items:center;padding:12px 0 32px;user-select:none}
+  .spring-pill{position:relative;display:flex;align-items:center;gap:12px;background:var(--fld);border-radius:20px;padding:13px 16px;width:100%;max-width:400px;cursor:pointer;transition:transform .35s cubic-bezier(.28,1.5,.45,1);overflow:hidden;touch-action:none}
+  .spring-pill.pulling{transition:none}
+  .spring-fill{position:absolute;inset:0;background:color-mix(in srgb,var(--ac) 18%,transparent);transform-origin:left center;transform:scaleX(0);pointer-events:none}
+  .spring-icon{width:32px;height:32px;border-radius:50%;background:var(--solid);color:var(--ac);display:grid;place-items:center;flex:none;transition:transform .2s}
+  .spring-pill.ready .spring-icon{background:var(--ac);color:#f2f1f6;transform:rotate(180deg)}
+  .spring-icon svg{width:17px;height:17px;stroke:currentColor;stroke-width:2.2;fill:none}
+  .spring-text{flex:1;text-align:left;position:relative}
+  .spring-text b{display:block;font-size:13.5px}
+  .spring-text span{display:block;font-size:11.5px;color:var(--mu)}
+  .learn:not(.open){display:none}
+  .spring-zone.hidden{display:none}
+  .collapse-learn{display:inline-flex}
+}
+</style>
+</head>
+<body>
+<div class="vignette"></div>
+
+<header class="top">
+  <div class="top-actions">
+    <button class="par-btn mob" id="fab" type="button">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      Параметры
+    </button>
+    <button class="fmode-btn" id="fmodeBtn" type="button">Фокус: Поток</button>
+    <button class="ic" id="th" title="Тема" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none"/><path d="M12 4a8 8 0 0 1 0 16z"/></svg></button>
+  </div>
+</header>
+
+<div class="app">
+  <aside class="par" id="par">
+    <div class="grab"></div>
+    <div class="ph"><h2>Параметры</h2><button class="done mob" id="done" type="button">Готово</button></div>
+    <div id="fields"></div>
+    <p class="note">i = r/12, j = g/12, n = 12·T. Все формулы интерактивны в разделе разбора ниже.</p>
+  </aside>
+
+  <main class="stream" id="stream">
+    <section class="f-sec chart" id="cc"><div class="f-in">
+      <div class="ch">
+        <h2>Рост капитала</h2>
+        <div class="seg" id="seg">
+          <button type="button" data-f="all">Все</button>
+          <button type="button" data-f="1">Банк</button>
+          <button type="button" data-f="0">Сегодня</button>
+        </div>
+      </div>
+      <div class="plot" id="plot">
+        <canvas id="cv"></canvas>
+        <div class="tools">
+          <button type="button" id="zi">+</button>
+          <button type="button" id="zo">−</button>
+          <button type="button" id="fit"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M5 19h6M5 19v-6M19 5h-6M19 5v6"/></svg></button>
+          <button type="button" id="fs"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        </div>
+      </div>
+      <div class="yr">
+        <div class="step"><button type="button" id="ym">−</button><b id="Tl"></b><button type="button" id="yp">+</button></div>
+        <div class="chips" id="yc"></div>
+      </div>
+      <div class="lg" id="lg"></div>
+    </div></section>
+
+    <div class="res" id="res"></div>
+
+    <div class="spring-zone" id="springZone">
+      <button class="spring-pill" id="springBtn" type="button">
+        <div class="spring-fill" id="springFill"></div>
+        <div class="spring-icon"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></div>
+        <div class="spring-text">
+          <b id="springTitle">Потяните вверх — формулы и разбор</b>
+          <span>Длинный свайп вверх или нажатие</span>
+        </div>
+      </button>
+    </div>
+
+    <div class="learn" id="learn"></div>
+  </main>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const F = 'Inter,system-ui,-apple-system,sans-serif';
+
+const CV = [
+  { k: 'A', n: 'Без пополн. · банк',    c: '--co', h: 1, t: 0 },
+  { k: 'B', n: 'Без пополн. · сегодня', c: '--co', h: 0, t: 0 },
+  { k: 'H', n: 'Фикс. · банк',          c: '--cp', h: 1, t: 1 },
+  { k: 'C', n: 'Фикс. · сегодня',       c: '--cp', h: 0, t: 1 },
+  { k: 'G', n: 'Растущее · банк',       c: '--ct', h: 1, t: 2 },
+  { k: 'D', n: 'Растущее · сегодня',    c: '--ct', h: 0, t: 2 }
+];
+CV.forEach(c => c.on = true);
+const col = c => css(c.c), V_ = c => `var(${c.c})`;
+const GR = [
+  { t: 'Без пополнений',           s: 'Работает только стартовый капитал' },
+  { t: 'Фиксированное пополнение', s: 'Ежемесячно вносится одна и та же сумма' },
+  { t: 'Растущее пополнение',      s: 'Взносы растут вместе с доходом' }
+];
+const p = { S: 100000, M: 10000, rl: 10, rh: 17, gl: 4, gh: 11 };
+let T = 10;
+
+const META = {
+  S:  { label: 'Стартовый капитал (S)',     step: 10000 },
+  M:  { label: 'Пополнение в месяц (M)',    step: 1000  },
+  rl: { label: 'Реальная доходность (r)',   step: 0.5   },
+  gl: { label: 'Рост пополнений (g)',       step: 0.5   },
+  rh: { label: 'Ставка в банке (r)',        step: 0.5   },
+  gh: { label: 'Индексация пополнений (g)', step: 0.5   },
+  T:  { label: 'Горизонт в годах (T)',      step: 1     }
+};
+const FL = [
+  ['Старт', '', [['S', 'Стартовый капитал', '₽', 1e4], ['M', 'Пополнение в месяц', '₽', 1e3]]],
+  ['В ценах сегодня', 'покупательная способность', [['rl', 'Доходность', '% в год', .5], ['gl', 'Рост пополнений', '% в год', .5]]],
+  ['Рубли из банка', 'номинал без вычета инфляции', [['rh', 'Доходность', '% в год', .5], ['gh', 'Индексация пополнений', '% в год', .5]]]
+];
+const STEP = { T: 1 };
+$('fields').innerHTML = FL.map(s => `<div class="sec"><h4>${s[0]}</h4>${s[1] ? `<p>${s[1]}</p>` : ''}` + s[2].map(f => {
+  STEP[f[0]] = f[3];
+  return `<div class="fld"><div><label for="n_${f[0]}">${f[1]}</label><div class="fr"><input type="number" inputmode="decimal" id="n_${f[0]}" data-k="${f[0]}" value="${p[f[0]]}" step="any"><u>${f[2]}</u></div></div><button class="sb" type="button" data-k="${f[0]}" data-d="-1">−</button><button class="sb" type="button" data-k="${f[0]}" data-d="1">+</button></div>`;
+}).join('') + '</div>').join('');
+
+const fw = i => { i.style.width = Math.max(2.2, String(i.value).length + 0.5) + 'ch'; };
+function setP(k, v) {
+  p[k] = Math.max(0, v);
+  document.querySelectorAll(`input[data-k="${k}"]`).forEach(i => { if (i !== document.activeElement) { i.value = p[k]; if (i.closest('.v')) fw(i); } });
+  update();
+}
+function setT(v) {
+  T = Math.max(0, Math.min(100, v));
+  document.querySelectorAll('input[data-k="T"]').forEach(i => { if (i !== document.activeElement) { i.value = T; if (i.closest('.v')) fw(i); } });
+  update();
+}
+const onIn = e => {
+  const t = e.target, k = t.dataset && t.dataset.k;
+  if (!k) return;
+  const v = parseFloat(t.value) || 0;
+  k === 'T' ? setT(v) : setP(k, v);
+  if (t.closest('.v')) fw(t);
+};
+$('fields').addEventListener('input', onIn);
+$('fields').addEventListener('click', e => { const b = e.target.closest('.sb'); if (b) setP(b.dataset.k, +(p[b.dataset.k] + b.dataset.d * STEP[b.dataset.k]).toFixed(2)); });
+
+const rt = c => c.h ? p.rh : p.rl, gr = c => c.h ? p.gh : p.gl;
+function ann(i, j, n) {
+  if (j === null) return Math.abs(i) < 1e-12 ? n : (Math.pow(1 + i, n) - 1) / i;
+  return Math.abs(i - j) < 1e-12 ? n * Math.pow(1 + i, n - 1) : (Math.pow(1 + i, n) - Math.pow(1 + j, n)) / (i - j);
+}
+function cap(c, x) {
+  if (x < 0) return NaN;
+  const n = 12 * x, i = rt(c) / 1200, q = Math.pow(1 + i, n);
+  return p.S * q + (c.t === 0 ? 0 : p.M * ann(i, c.t === 1 ? null : gr(c) / 1200, n));
+}
+function inv(c, x) {
+  const n = 12 * x, j = gr(c) / 1200;
+  if (c.t === 0) return p.S;
+  if (c.t === 1) return p.S + p.M * n;
+  return p.S + p.M * (Math.abs(j) < 1e-12 ? n : (Math.pow(1 + j, n) - 1) / j);
+}
+const short = v => {
+  if (!isFinite(v)) return '—';
+  const a = Math.abs(v);
+  return a >= 1e12 ? (v / 1e12).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' трлн' : a >= 1e9 ? (v / 1e9).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' млрд' : a >= 1e6 ? (v / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' млн' : a >= 1e3 ? (v / 1e3).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' тыс' : v.toLocaleString('ru-RU', { maximumFractionDigits: 0 });
+};
+const fmt = v => !isFinite(v) ? '—' : Math.abs(v) >= 1e9 ? short(v) + ' ₽' : Math.round(v).toLocaleString('ru-RU') + ' ₽';
+const pl = t => {
+  const s = (+t).toLocaleString('ru-RU');
+  if (t % 1) return s + ' года';
+  const a = t % 100, b = t % 10;
+  return s + (a > 10 && a < 15 ? ' лет' : b == 1 ? ' год' : b > 1 && b < 5 ? ' года' : ' лет');
+};
+
+$('res').innerHTML = GR.map((g, gi) => `<section class="f-sec g"><div class="f-in"><div class="gh"><h3>${g.t}</h3><p>${g.s}</p></div>` + [1, 0].map(h => {
+  const c = CV.find(c => c.t === gi && c.h === h), k = c.k;
+  return `<div class="r" id="r_${k}"><div class="rh"><i class="bg" style="background:${V_(c)}">${k}</i><span>${h ? 'Рубли из банка' : 'В ценах сегодня'} · <span id="q_${k}"></span></span><em id="x_${k}"></em></div><div class="big" id="v_${k}"></div><div class="bar"><span id="b_${k}"></span><i style="background:${V_(c)}"></i></div><div class="st"><div><small>Вложено</small><b id="i_${k}"></b></div><div><small>Проценты</small><b id="p_${k}"></b></div><div><small>Доход / мес</small><b id="m_${k}"></b></div></div></div>`;
+}).join('') + '</div></section>').join('');
+
+function renderRes() {
+  $('Tl').textContent = pl(T);
+  $('yc').innerHTML = [1, 3, 5, 10, 15, 20, 30, 40].map(y => `<button type="button" data-y="${y}" class="${y === T ? 'on' : ''}">${y}</button>`).join('');
+  CV.forEach(c => {
+    const k = c.k, v = cap(c, T), iv = inv(c, T), r = rt(c);
+    $('r_' + k).classList.toggle('off', !c.on);
+    $('q_' + k).textContent = r.toLocaleString('ru-RU') + '%';
+    $('x_' + k).textContent = iv > 0 && isFinite(v) ? '×' + (v / iv).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) : '';
+    $('v_' + k).textContent = fmt(v);
+    $('b_' + k).style.width = (v > 0 ? Math.min(100, iv / v * 100) : 100) + '%';
+    $('i_' + k).textContent = short(iv) + ' ₽';
+    $('p_' + k).textContent = short(v - iv) + ' ₽';
+    $('m_' + k).textContent = short(v * r / 1200) + ' ₽';
+  });
+}
+$('yc').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setT(+b.dataset.y); });
+$('ym').onclick = () => setT(Math.max(0, Math.round(T) - 1));
+$('yp').onclick = () => setT(Math.min(80, Math.round(T) + 1));
+
+function renderLg() {
+  $('lg').innerHTML = '';
+  CV.forEach(c => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip' + (c.on ? '' : ' off');
+    b.innerHTML = `<i class="bg" style="background:${V_(c)}">${c.k}</i><svg viewBox="0 0 20 6"><line x1="0" y1="3" x2="20" y2="3" style="stroke:${V_(c)}" stroke-width="3" stroke-linecap="round" ${c.h ? '' : 'stroke-dasharray="5 4"'}/></svg><span>${c.n}</span>`;
+    b.onclick = () => { c.on = !c.on; refresh(); };
+    $('lg').appendChild(b);
+  });
+  const on = CV.filter(c => c.on), f = on.length === 6 ? 'all' : on.length === 3 && on.every(c => c.h === on[0].h) ? String(on[0].h) : '';
+  document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.f === f));
+}
+document.querySelectorAll('#seg button').forEach(b => b.onclick = () => { CV.forEach(c => c.on = b.dataset.f === 'all' || c.h == b.dataset.f); refresh(); });
+function refresh() { renderLg(); renderRes(); draw(); }
+function update() { renderRes(); draw(); renderLearn(); }
+
+/* График (без тяжелого shadowBlur, расширенная зона оси Y) */
+const cv = $('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, V = { x0: 0, x1: 13, y0: 0, y1: 6e6 }, hov = null, activeAxis = '';
+const PAD = { l: 64, r: 12, t: 12, b: 44 };
+const sx = x => PAD.l + (x - V.x0) / (V.x1 - V.x0) * (W - PAD.l - PAD.r);
+const sy = y => H - PAD.b - (y - V.y0) / (V.y1 - V.y0) * (H - PAD.t - PAD.b);
+const ix = q => V.x0 + (q - PAD.l) / (W - PAD.l - PAD.r) * (V.x1 - V.x0);
+const iy = q => V.y0 + (H - PAD.b - q) / (H - PAD.t - PAD.b) * (V.y1 - V.y0);
+const rr = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); };
+const nice = (r, t) => { const raw = r / t, q = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / q; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * q; };
+
+function resize() {
+  const r = $('plot').getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
+  if (Math.abs(r.width - W) < 1 && Math.abs(r.height - H) < 1) return;
+  W = r.width; H = r.height;
+  cv.width = Math.max(1, W * d); cv.height = Math.max(1, H * d);
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  PAD.l = W < 520 ? 64 : 68;
+  draw();
+}
+function draw() {
+  if (!W || !H) return;
+  clampV(); ctx.clearRect(0, 0, W, H);
+  const gc = css('--grid'), mu = css('--mu'), tx = css('--tx'), sol = css('--solid'), ac = css('--ac');
+  const xs = nice(V.x1 - V.x0, W < 520 ? 5 : 10), ys = nice(V.y1 - V.y0, W < 520 ? 6 : 8);
+  ctx.lineWidth = 1; ctx.font = '500 11px ' + F; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let x = Math.ceil(V.x0 / xs) * xs; x <= V.x1; x += xs) {
+    const q = Math.round(sx(x)) + .5;
+    if (q < PAD.l || q > W - PAD.r) continue;
+    ctx.strokeStyle = gc; ctx.beginPath(); ctx.moveTo(q, PAD.t); ctx.lineTo(q, H - PAD.b); ctx.stroke();
+    ctx.fillStyle = mu; ctx.fillText(+x.toFixed(4), q, H - PAD.b + 4);
+  }
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let y = Math.ceil(V.y0 / ys) * ys; y <= V.y1; y += ys) {
+    const q = Math.round(sy(y)) + .5;
+    if (q < PAD.t || q > H - PAD.b) continue;
+    ctx.strokeStyle = Math.abs(y) < 1e-9 ? mu : gc; ctx.beginPath(); ctx.moveTo(PAD.l, q); ctx.lineTo(W - PAD.r, q); ctx.stroke();
+    if (q > 24) { ctx.fillStyle = mu; ctx.fillText(short(y), PAD.l - 6, q); }
+  }
+  const grip = (x, y, w, t, on) => {
+    ctx.fillStyle = on ? ac : sol; rr(x, y, w, 18, 9); ctx.fill();
+    ctx.fillStyle = on ? '#fff' : mu; ctx.font = '600 10.5px ' + F; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + w / 2, y + 9);
+  };
+  grip(W - PAD.r - 64, H - 19, 64, 'годы ↔', activeAxis === 'x');
+  grip(3, 3, PAD.l - 6, '₽ ↕', activeAxis === 'y');
+
+  ctx.save(); ctx.beginPath(); ctx.rect(PAD.l, PAD.t, W - PAD.l - PAD.r, H - PAD.t - PAD.b); ctx.clip();
+  const tp = sx(T);
+  ctx.strokeStyle = ac; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(tp, PAD.t); ctx.lineTo(tp, H - PAD.b); ctx.stroke();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = 3;
+  CV.forEach(c => {
+    if (!c.on) return;
+    ctx.strokeStyle = col(c); ctx.setLineDash(c.h ? [] : [8, 7]);
+    ctx.beginPath(); let st = false;
+    for (let q = Math.round(Math.max(PAD.l, sx(0))); q <= W - PAD.r + 2; q += 2) {
+      const v = cap(c, ix(q)); if (!isFinite(v)) continue;
+      const yy = sy(v); if (yy < -1e5 || yy > 1e5) { st = false; continue; }
+      st ? ctx.lineTo(q, yy) : (ctx.moveTo(q, yy), st = true);
+    }
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  CV.forEach(c => {
+    if (!c.on) return;
+    const px = sx(T), py = sy(cap(c, T));
+    ctx.fillStyle = col(c); ctx.strokeStyle = sol; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(px, py, 8.5, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = '700 10px ' + F; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c.k, px, py + .5);
+  });
+  const lab = pl(T); ctx.font = '600 11.5px ' + F;
+  const w = ctx.measureText(lab).width + 16, x0 = Math.min(Math.max(tp - w / 2, PAD.l + 2), W - PAD.r - w - 2);
+  ctx.fillStyle = ac; rr(x0, PAD.t + 3, w, 21, 10.5); ctx.fill();
+  ctx.fillStyle = '#f2f1f6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(lab, x0 + w / 2, PAD.t + 14);
+  if (hov !== null && hov >= 0) {
+    const hp = sx(hov), rows = CV.filter(c => c.on).map(c => [c, cap(c, hov)]).sort((a, b) => b[1] - a[1]);
+    ctx.strokeStyle = mu; ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hp, PAD.t); ctx.lineTo(hp, H - PAD.b); ctx.stroke(); ctx.globalAlpha = 1;
+    const bw = 152, bh = 30 + rows.length * 20, bx = hp + 14 + bw > W - PAD.r - 40 ? Math.max(PAD.l + 4, hp - 14 - bw) : hp + 14, by = PAD.t + 30;
+    ctx.fillStyle = sol; rr(bx, by, bw, bh, 12); ctx.fill();
+    ctx.fillStyle = mu; ctx.font = '600 11px ' + F; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(pl(+hov.toFixed(1)), bx + 10, by + 14);
+    rows.forEach(([c, v], i) => {
+      const yy = by + 35 + i * 20;
+      ctx.fillStyle = col(c); ctx.beginPath(); ctx.arc(bx + 17, yy, 6.5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f2f1f6'; ctx.font = '700 8.5px ' + F; ctx.textAlign = 'center'; ctx.fillText(c.k, bx + 17, yy + .5);
+      ctx.fillStyle = tx; ctx.font = '600 12px ' + F; ctx.textAlign = 'left'; ctx.fillText(short(v) + ' ₽', bx + 29, yy);
+    });
+  }
+  ctx.restore();
+}
+const LIM = -2;
+function clampV() {
+  V.y0 = LIM;
+  if (V.x0 < 0) { V.x1 += -V.x0; V.x0 = 0; }
+  if (V.x1 - V.x0 < .5) V.x1 = V.x0 + .5;
+  if (V.x1 - V.x0 > 300) V.x1 = V.x0 + 300;
+  if (V.y1 - V.y0 < 1000) V.y1 = V.y0 + 1000;
+  if (V.y1 - V.y0 > 1e15) V.y1 = V.y0 + 1e15;
+}
+function fitX() { V.x0 = 0; V.x1 = Math.max(13, T * 1.25); }
+function fitY() { const on = CV.filter(c => c.on); let m = 0; (on.length ? on : CV).forEach(c => { const v = cap(c, V.x1); if (isFinite(v)) m = Math.max(m, v); }); V.y0 = LIM; V.y1 = Math.max(m * 1.08, 1000); }
+function fit() { fitX(); fitY(); draw(); }
+function zoom(f, cx) { const X = ix(cx); V.x0 = X - (X - V.x0) * f; V.x1 = X + (V.x1 - X) * f; V.y1 = V.y0 + (V.y1 - V.y0) * f; draw(); }
+const ctr = () => [PAD.l + (W - PAD.l - PAD.r) / 2, PAD.t + (H - PAD.t - PAD.b) / 2];
+const zone = (px, py) => px < PAD.l + 18 ? 'y' : py > H - PAD.b - 10 ? 'x' : 'p';
+
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect(), px = e.clientX - r.left, z = zone(px, e.clientY - r.top), f = Math.exp(e.deltaY * .0015);
+  if (z === 'y') { V.y1 = V.y0 + (V.y1 - V.y0) * f; draw(); }
+  else if (z === 'x') { const X = ix(Math.max(px, PAD.l)); V.x0 = X - (X - V.x0) * f; V.x1 = X + (V.x1 - X) * f; draw(); }
+  else zoom(f, px);
+}, { passive: false });
+
+const ptrs = new Map();
+let moved = 0, pd = 0, mode = 'p', ax = null, lt = { t: 0, z: '' };
+cv.addEventListener('pointerdown', e => {
+  const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  cv.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = 0;
+  if (ptrs.size === 1) {
+    mode = zone(px, py); activeAxis = mode;
+    ax = { py0: py, px0: px, y1: V.y1, spanX: V.x1 - V.x0 };
+    if (mode === 'p') hov = Math.max(0, ix(px));
+    draw();
+  } else {
+    mode = 'p'; activeAxis = ''; ax = null; hov = null;
+    const [a, b] = [...ptrs.values()]; pd = Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+});
+cv.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, o = ptrs.get(e.pointerId);
+  if (ptrs.size === 1) {
+    const dx = e.clientX - o[0], dy = e.clientY - o[1];
+    moved += Math.abs(dx) + Math.abs(dy); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (mode === 'y') { V.y1 = Math.max(100, Math.min(1e16, ax.y1 * Math.exp((py - ax.py0) * 0.015))); draw(); }
+    else if (mode === 'x') { V.x1 = V.x0 + Math.max(0.5, Math.min(300, ax.spanX * Math.exp(-(px - ax.px0) * 0.012))); draw(); }
+    else { const x = Math.max(0, Math.min(V.x1, ix(px))); hov = x; setT(Math.round(x * 10) / 10); }
+  } else if (ptrs.size === 2) {
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved += 10; hov = null;
+    const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pd > 0 && d > 0) zoom(pd / d, (a[0] + b[0]) / 2 - r.left); pd = d;
+  }
+});
+const up = e => {
+  if (ptrs.size === 1 && moved < 8 && e.type === 'pointerup') {
+    const px = e.clientX - cv.getBoundingClientRect().left, now = Date.now();
+    if (lt.z === mode && now - lt.t < 320) { lt = { t: 0, z: '' }; mode === 'y' ? (fitY(), draw()) : mode === 'x' ? (fitX(), draw()) : fit(); }
+    else { lt = { t: now, z: mode }; if (mode === 'p') { const x = ix(px); if (x >= 0) setT(Math.round(x * 10) / 10); } }
+  }
+  ptrs.delete(e.pointerId); pd = 0; activeAxis = ''; hov = null; if (!ptrs.size) mode = 'p'; draw();
+};
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+$('zi').onclick = () => zoom(.7, ...ctr()); $('zo').onclick = () => zoom(1 / .7, ...ctr()); $('fit').onclick = fit;
+const ICON = $('fs').innerHTML;
+function setFs(on) { $('cc').classList.toggle('fs', on); document.body.classList.toggle('in-chart-fs', on); document.documentElement.classList.toggle('lock-scroll', on); $('fs').innerHTML = on ? '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>' : ICON; setTimeout(resize, 60); }
+$('fs').onclick = () => setFs(!$('cc').classList.contains('fs'));
+
+/* Разбор, крупные двухэтажные дроби */
+let ex = 'H';
+const groupMode = { 0: 0, 1: 0, 2: 0 };
+const fx = (v, d = 2) => isFinite(v) ? (+v).toLocaleString('ru-RU', { maximumFractionDigits: d }) : '—';
+const chip = (k, cls, title, u) => `<span class="v v-${cls}" title="${title}"><input type="number" step="any" inputmode="decimal" data-k="${k}" value="${k === 'T' ? T : p[k]}" aria-label="${title}">${u ? `<u>${u}</u>` : ''}</span>`;
+const gg = c => {
+  const f = v => +(v / 100).toFixed(6), r = f(rt(c)), g = f(gr(c)), Q = `(1 + ${r}/12)^(12 x)`;
+  const b = c.t === 0 ? `${p.S} * ${Q}` : c.t === 1 ? `${p.S} * ${Q} + ${p.M} * ((${Q} - 1) / (${r}/12))` : `${p.S} * ${Q} + ${p.M} * ((${Q} - (1 + ${g}/12)^(12 x)) / ((${r} - ${g})/12))`;
+  return `${c.k}(x) = Если(x ≥ 0, ${b})`;
+};
+const SY = (c, x) => `<i class="sy sy-${c}">${x}</i>`;
+const frac = (n, d) => `<span class="fr2"><span class="nu">${n}</span><span class="de">${d}</span></span>`;
+
+const LG = [
+  { n: 'Модель 1', t: 0, title: 'Без пополнений', lead: 'Работает только стартовый капитал. Каждый месяц начисляется доля годовой ставки, поэтому сумма умножается на (1 + i) ровно n раз.', kv: '<b>y</b> — итоговый капитал · <b>S</b> — стартовый капитал · <b>i</b> — ставка за месяц · <b>n</b> — число месяцев.' },
+  { n: 'Модель 2', t: 1, title: 'Фиксированное пополнение', lead: 'К росту стартового капитала прибавляется геометрическая прогрессия ежемесячных пополнений M.', kv: '<b>y</b> — итоговый капитал · <b>S</b> — стартовый капитал · <b>M</b> — пополнение в месяц · <b>i</b> — ставка за месяц.' },
+  { n: 'Модель 3', t: 2, title: 'Растущее пополнение', lead: 'Взносы растут темпом j в месяц вместе с доходом или индексацией. Дробь суммирует растущие взносы с процентами.', kv: '<b>y</b> — итоговый капитал · <b>M</b> — взнос в первом месяце · <b>i</b> — ставка за месяц · <b>j</b> — рост взносов за месяц.' }
+];
+
+function mainF(t) {
+  const S = chip('S', 'S', 'Стартовый капитал', '₽'), M = chip('M', 'M', 'Пополнение в месяц', '₽');
+  const i = SY('r', 'i'), j = SY('g', 'j'), n = SY('n', 'n'), Q = `(1 + ${i})<sup>${n}</sup>`, tm = x => `<span class="tm">${x}</span>`;
+  const a = [tm('<i>y</i> ='), tm(`${S} · ${Q}`)];
+  if (t === 1) a.push(tm('+'), tm(`${M} · ${frac(`${Q} − 1`, i)}`));
+  if (t === 2) a.push(tm('+'), tm(`${M} · ${frac(`${Q} − (1 + ${j})<sup>${n}</sup>`, `${i} − ${j}`)}`));
+  return `<div class="mf">${a.join('')}</div>`;
+}
+
+function formulaBox(G) {
+  const t = G.t, cReal = CV.find(c => c.t === t && c.h === 0), cBank = CV.find(c => c.t === t && c.h === 1);
+  return `<div class="f-box" id="fbox_${t}" data-t="${t}">
+    <div class="f-head"><span class="f-head-title">${G.title}</span><button type="button" class="f-head-done">Готово</button></div>
+    ${mainF(t)}
+    <div class="f-meta">
+      <div class="wh">
+        <div class="wl">${SY('r', 'i')} = ${frac(`<span id="rchip_${t}">${chip('rl', 'r', 'Доходность', '%')}</span>`, '12')} = <b id="iv_${t}"></b></div>
+        ${t === 2 ? `<div class="wl">${SY('g', 'j')} = ${frac(`<span id="gchip_${t}">${chip('gl', 'g', 'Рост пополнений', '%')}</span>`, '12')} = <b id="jv_${t}"></b></div>` : ''}
+        <div class="wl">${SY('n', 'n')} = 12 · ${chip('T', 'T', 'Годы', 'лет')} = <b id="nv_${t}"></b></div>
+      </div>
+      <div class="rs-pair">
+        <div class="rs-card on" data-t="${t}" data-h="0" id="rc_${cReal.k}"><div class="rs-card-hd"><i class="bg" style="background:${V_(cReal)}">${cReal.k}</i><span>В ценах сегодня</span></div><div class="rs-card-val" id="rs_${cReal.k}"></div></div>
+        <div class="rs-card" data-t="${t}" data-h="1" id="rc_${cBank.k}"><div class="rs-card-hd"><i class="bg" style="background:${V_(cBank)}">${cBank.k}</i><span>Рубли из банка</span></div><div class="rs-card-val" id="rs_${cBank.k}"></div></div>
+      </div>
+    </div>
+    <div class="f-bar"><div class="f-bar-label"><span id="fbar_name_${t}">Параметр</span><small>Тапните по другой капсуле в формуле для выбора</small></div><div class="f-bar-steps"><button type="button" data-fstep="-1">−</button><button type="button" data-fstep="1">+</button></div></div>
+  </div>
+  <p class="kv">${G.kv}</p>`;
+}
+
+function buildLearn() {
+  const grp = LG.map(G => `<section class="f-sec"><div class="f-in"><div class="fmh"><span class="tag">${G.n}</span><h3>${G.title}</h3></div><p class="lead">${G.lead}</p>${formulaBox(G)}</div></section>`).join('');
+  $('learn').innerHTML = `
+    <section class="f-sec"><div class="f-in">
+      <div class="lhd"><h2>Пошаговый расчёт</h2><button type="button" class="collapse-learn" id="collapseLearn">Свернуть ↑</button></div>
+      <p class="lead" id="exI"></p>
+      <div class="chips" id="exc">${CV.map(c => `<button type="button" data-k="${c.k}">${c.k} · ${c.n}</button>`).join('')}</div>
+      <ol class="steps" id="exs"></ol>
+    </div></section>
+    ${grp}
+    <section class="f-sec"><div class="f-in">
+      <div class="fmh"><span class="tag">Денежный поток</span><h3>Пассивный доход в месяц</h3></div>
+      <p class="lead">Снятие <b>номинального</b> процента («Банк») оставляет капитал без защиты от инфляции. Снятие <b>реальной</b> доходности («В ценах сегодня») сохраняет покупательную способность капитала.</p>
+      <div class="mf" style="border-bottom:0"><span class="tm"><i>D</i> = <i>y</i> · ${frac(SY('r', 'r'), '12')}</span></div>
+      <p class="kv"><b>D</b> — доход в месяц · <b>y</b> — накопленный капитал · <b>r</b> — годовая ставка.</p>
+    </div></section>`;
+
+  $('learn').querySelectorAll('.v input').forEach(fw);
+  $('learn').addEventListener('input', onIn);
+  $('learn').addEventListener('click', async e => {
+    const m = e.target.closest('#exc button');
+    if (m) { ex = m.dataset.k; renderLearn(); centerExcChip(true); return; }
+    const rc = e.target.closest('.rs-card');
+    if (rc) {
+      const t = +rc.dataset.t, h = +rc.dataset.h;
+      groupMode[t] = h;
+      const rinp = $('rchip_' + t).querySelector('input');
+      if (rinp) { rinp.dataset.k = h ? 'rh' : 'rl'; rinp.value = p[rinp.dataset.k]; fw(rinp); }
+      const gc = $('gchip_' + t);
+      if (gc) { const ginp = gc.querySelector('input'); if (ginp) { ginp.dataset.k = h ? 'gh' : 'gl'; ginp.value = p[ginp.dataset.k]; fw(ginp); } }
+      if (activeInput) { const lbl = $('fbar_name_' + t); if (lbl && META[activeInput.dataset.k]) lbl.textContent = META[activeInput.dataset.k].label; }
+      renderLearn(); return;
+    }
+    const b = e.target.closest('.cp');
+    if (!b) return;
+    const code = $('gg_' + b.dataset.k);
+    try { await navigator.clipboard.writeText(code.textContent); b.textContent = 'Скопировано ✓'; } catch (_) { b.textContent = 'Выделено'; }
+    setTimeout(() => b.textContent = 'Копировать', 1500);
+  });
+}
+
+function renderLearn() {
+  const c = CV.find(c => c.k === ex), n = +(12 * T).toFixed(2), r = rt(c), q = Math.pow(1 + r / 1200, n), jg = gr(c), gq = Math.pow(1 + jg / 1200, n), v = cap(c, T), iv = inv(c, T), pay = v - p.S * q;
+  $('exI').innerHTML = `Кривая <b>${c.k} (${c.n})</b> через <b>${pl(T)}</b>:`;
+  document.querySelectorAll('#exc button').forEach(b => b.classList.toggle('on', b.dataset.k === ex));
+  const L = [
+    ['Число месяцев', `12 × ${pl(T)} = <b>${fx(n, 1)} мес.</b>`],
+    ['Множитель роста', `(1 + ${fx(r)}% / 12)<sup>${fx(n, 1)}</sup> = <b>×${fx(q, 3)}</b>`],
+    ['Стартовый капитал', `${fmt(p.S)} × ${fx(q, 3)} = <b>${fmt(p.S * q)}</b>`]
+  ];
+  if (c.t === 1) L.push(['Пополнения с процентами', `<b>${fmt(pay)}</b> (внесено своих ${fmt(p.M * n)})`]);
+  if (c.t === 2) L.push(['Растущие пополнения', `<b>${fmt(pay)}</b> (с учётом индексации и процентов)`]);
+  L.push(['Итоговый капитал', `<b>${fmt(v)}</b> (вложения: ${fmt(iv)}, проценты: ${fmt(v - iv)})`]);
+  L.push(['Пассивный доход', `${fmt(v)} × ${fx(r)}% / 12 = <b>${fmt(v * r / 1200)} / мес.</b>`]);
+  $('exs').innerHTML = L.map(x => `<li><strong>${x[0]}</strong><span>${x[1]}</span></li>`).join('');
+
+  [0, 1, 2].forEach(t => {
+    const h = groupMode[t], cCur = CV.find(c => c.t === t && c.h === h);
+    $('iv_' + t).textContent = fx(rt(cCur) / 12, 3) + '%';
+    const jj = $('jv_' + t); if (jj) jj.textContent = fx(gr(cCur) / 12, 3) + '%';
+    $('nv_' + t).textContent = fx(12 * T, 1);
+    const cR = CV.find(c => c.t === t && c.h === 0), cB = CV.find(c => c.t === t && c.h === 1);
+    $('rc_' + cR.k).classList.toggle('on', h === 0);
+    $('rc_' + cB.k).classList.toggle('on', h === 1);
+  });
+  CV.forEach(c => { $('rs_' + c.k).textContent = fmt(cap(c, T)); });
+}
+
+/* ПЛАВНЫЙ 3D ФОКУС С МЕДЛЕННЫМ ЗАТУХАНИЕМ СОСЕДЕЙ И ЗАЩИТОЙ ОТ МИКРОСКРОЛЛА */
+const FMODES = [
+  { id: 'time3d',    name: '3D Затухание' },
+  { id: 'snap3d',    name: '3D Пошаговый' },
+  { id: 'cylinder',  name: '3D Плавный' },
+  { id: 'off',       name: 'Без эффекта' }
+];
+const getSY = () => document.body.scrollTop || window.scrollY;
+let fIdx = 0, idleTimer = null, idleScrollY = 0;
+
+function centerExcChip(smooth = true) {
+  const strip = $('exc');
+  if (!strip) return;
+  const btn = strip.querySelector('button.on');
+  if (!btn) return;
+  const target = btn.offsetLeft - (strip.clientWidth - btn.offsetWidth) * 0.5;
+  strip.scrollTo({ left: Math.max(0, target), behavior: smooth ? 'smooth' : 'instant' });
+}
+
+function applyFMode() {
+  const m = FMODES[fIdx];
+  document.documentElement.dataset.fmode = m.id;
+  document.documentElement.classList.remove('is-idle');
+  $('fmodeBtn').textContent = 'Фокус: ' + m.name;
+  updateSectionFocus(true);
+}
+$('fmodeBtn').onclick = () => { fIdx = (fIdx + 1) % FMODES.length; applyFMode(); };
+
+function updateSectionFocus(force = false) {
+  if (activeBox || document.body.classList.contains('in-chart-fs')) return;
+  const mode = FMODES[fIdx].id;
+  const sy = getSY();
+
+  // Игнорируем микроскролл (< 18px), чтобы случайное дрожание пальца не сбрасывало затухание
+  if (!force && document.documentElement.classList.contains('is-idle') && Math.abs(sy - idleScrollY) < 18) {
+    return;
+  }
+
+  document.documentElement.classList.remove('is-idle');
+  clearTimeout(idleTimer);
+
+  const secs = [...document.querySelectorAll('.f-sec')].filter(s => s.offsetParent !== null);
+  if (!secs.length) return;
+  const vh = window.innerHeight, cy = vh * 0.5;
+  const items = secs.map(s => {
+    const r = s.getBoundingClientRect(), sc = (r.top + r.bottom) * 0.5;
+    const raw = r.top <= cy && r.bottom >= cy ? (sc - cy) * 0.25 : (sc < cy ? r.bottom - cy : r.top - cy);
+    return { s, fin: s.querySelector('.f-in') || s, signed: raw, abs: Math.abs(raw) };
+  });
+  const minAbs = Math.min(...items.map(i => i.abs));
+  items.forEach(({ s, fin, signed, abs }) => {
+    if (mode === 'off') {
+      s.classList.remove('is-neighbor');
+      fin.style.opacity = ''; fin.style.transform = '';
+      return;
+    }
+    const norm = Math.min(1, Math.max(0, abs - minAbs) / (vh * 0.52));
+    const dir = signed < 0 ? 1 : -1;
+    s.classList.toggle('is-neighbor', norm > 0.14);
+    const op = mode === 'time3d' ? (1 - norm * 0.42) : (1 - norm * 0.82);
+    const sc = 1 - norm * 0.085, rx = (dir * norm * 13).toFixed(1), tz = (-norm * 70).toFixed(0);
+    fin.style.opacity = op.toFixed(3);
+    fin.style.transform = norm < 0.02 ? 'none' : `perspective(900px) translate3d(0,0,${tz}px) rotateX(${rx}deg) scale(${sc.toFixed(3)})`;
+  });
+
+  if (mode === 'time3d') {
+    idleTimer = setTimeout(() => {
+      if (!activeBox && !document.body.classList.contains('in-chart-fs')) {
+        idleScrollY = getSY();
+        document.documentElement.classList.add('is-idle');
+      }
+    }, 350);
+  }
+}
+document.body.addEventListener('scroll', () => updateSectionFocus(false), { passive: true });
+window.addEventListener('scroll', () => updateSectionFocus(false), { passive: true });
+
+/* Пружина на мобильных */
+function toggleLearn(open) {
+  $('learn').classList.toggle('open', open);
+  $('springZone').classList.toggle('hidden', open);
+  updateSectionFocus(true);
+  if (open) {
+    setTimeout(() => {
+      centerExcChip(false);
+      $('learn').firstElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 40);
+  }
+}
+$('springBtn').addEventListener('click', () => { if (!springDragged) toggleLearn(true); });
+document.addEventListener('click', e => {
+  if (e.target.closest('#collapseLearn')) {
+    toggleLearn(false);
+    const lastRes = [...document.querySelectorAll('#res .f-sec')].pop();
+    if (lastRes) lastRes.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+});
+
+let sy0 = null, sPull = 0, springDragged = false;
+const THRESH = 80;
+function updateSpringUI(dy) {
+  const pill = $('springBtn'), fill = $('springFill');
+  if (dy <= 0) {
+    pill.classList.remove('pulling', 'ready'); pill.style.transform = ''; fill.style.transform = 'scaleX(0)';
+    $('springTitle').textContent = 'Потяните вверх — формулы и разбор'; return;
+  }
+  const damped = Math.min(90, dy * 0.55), prog = Math.min(1, dy / THRESH);
+  pill.classList.add('pulling'); pill.classList.toggle('ready', prog >= 1);
+  pill.style.transform = `translateY(${-damped}px) scale(${1 + prog * 0.03})`;
+  fill.style.transform = `scaleX(${prog})`;
+  $('springTitle').textContent = prog >= 1 ? 'Отпустите — открываем разбор' : 'Тяните выше...';
+}
+window.addEventListener('touchstart', e => {
+  if (window.innerWidth >= 960 || $('learn').classList.contains('open') || e.touches.length !== 1) return;
+  if (e.target.closest('#springZone') || $('springZone').getBoundingClientRect().bottom <= (window.innerHeight + 40)) {
+    sy0 = e.touches[0].clientY; sPull = 0; springDragged = false;
+  }
+}, { passive: true });
+window.addEventListener('touchmove', e => {
+  if (sy0 === null) return;
+  const dy = sy0 - e.touches[0].clientY;
+  if (dy > 5 && (e.target.closest('#springZone') || $('springZone').getBoundingClientRect().bottom <= (window.innerHeight + 40))) {
+    sPull = dy; if (dy > 10) springDragged = true; updateSpringUI(dy);
+    if (e.cancelable) e.preventDefault();
+  }
+}, { passive: false });
+const endSpring = () => {
+  if (sy0 === null) return;
+  const ok = sPull >= THRESH; sy0 = null; sPull = 0; updateSpringUI(0);
+  if (ok) { try { navigator.vibrate && navigator.vibrate(15); } catch (_) {} toggleLearn(true); }
+  setTimeout(() => { springDragged = false; }, 60);
+};
+window.addEventListener('touchend', endSpring);
+window.addEventListener('touchcancel', endSpring);
+
+/* УРОВЕНЬ 2: ГЛУБОКИЙ ФОКУС ФОРМУЛЫ (точная синхронизация с адресной строкой и защита от сквозного клика) */
+let activeBox = null, activeInput = null, focusTimer = null, vvRaf = null;
+let minFullH = window.innerHeight;
+
+function updateBaseHeight() {
+  if (activeBox) return;
+  const h = window.innerHeight;
+  // Запоминаем эталонную высоту экрана с открытой адресной строкой (когда клавиатура закрыта)
+  if (h > 360 && (!minFullH || h < minFullH || Math.abs(h - minFullH) > 140)) {
+    minFullH = h;
+  }
+}
+window.addEventListener('resize', updateBaseHeight);
+window.addEventListener('orientationchange', () => { minFullH = 0; setTimeout(updateBaseHeight, 200); });
+
+function syncVV() {
+  if (!activeBox) return;
+  const vv = window.visualViewport;
+  const rawH = vv ? vv.height : window.innerHeight;
+  const rawTop = vv ? vv.offsetTop : 0;
+  // Если адресная строка была скрыта и выехала вместе с клавиатурой, но браузер ещё не вычел её из window.innerHeight (драфт-фаза),
+  // вычитаем ровно дельту незакоммиченной адресной строки (window.innerHeight - minFullH). Когда браузер обновит вьюпорт, дельта станет 0.
+  const uncommittedBar = (minFullH && window.innerHeight > minFullH && rawH < minFullH * 0.85)
+    ? (window.innerHeight - minFullH)
+    : 0;
+  const finalH = Math.max(200, Math.round(rawH - uncommittedBar));
+  const finalTop = Math.round(rawTop);
+  document.documentElement.style.setProperty('--fvh', finalH + 'px');
+  document.documentElement.style.setProperty('--fvt', finalTop + 'px');
+}
+
+function trackVV(ms = 900) {
+  cancelAnimationFrame(vvRaf);
+  const t0 = performance.now();
+  const loop = now => {
+    syncVV();
+    if (activeBox && now - t0 < ms) vvRaf = requestAnimationFrame(loop);
+  };
+  vvRaf = requestAnimationFrame(loop);
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => { syncVV(); trackVV(500); });
+  window.visualViewport.addEventListener('scroll', () => { syncVV(); trackVV(500); });
+}
+window.addEventListener('resize', () => { if (activeBox) { syncVV(); trackVV(500); } });
+window.addEventListener('touchmove', e => {
+  if (activeBox && e.cancelable) e.preventDefault();
+}, { passive: false });
+
+function closeFocusMode() {
+  if (!activeBox) return;
+  cancelAnimationFrame(vvRaf);
+  activeBox.classList.remove('focus-active');
+  const sec = activeBox.closest('.f-sec'); if (sec) sec.classList.remove('has-deep-focus');
+  document.body.classList.remove('in-formula-focus');
+  activeBox = null; activeInput = null;
+  updateSectionFocus(true);
+}
+
+// Тап по любой точке капсулы .v (включая значок ₽, % или отступ) фокусирует её input
+$('learn').addEventListener('click', e => {
+  const doneBtn = e.target.closest('.f-head-done');
+  if (doneBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (activeInput) activeInput.blur();
+    closeFocusMode();
+    return;
+  }
+  const vWrap = e.target.closest('.v');
+  if (vWrap && !e.target.matches('input')) {
+    const inp = vWrap.querySelector('input');
+    if (inp) inp.focus();
+  }
+}, true);
+
+$('learn').addEventListener('focusin', e => {
+  const inp = e.target.closest('.v input');
+  if (!inp || window.innerWidth >= 960) return;
+  const box = inp.closest('.f-box[data-t]');
+  if (!box) return;
+  clearTimeout(focusTimer);
+  if (activeBox && activeBox !== box) closeFocusMode();
+  activeBox = box; activeInput = inp;
+  const t = box.dataset.t, k = inp.dataset.k, lbl = $('fbar_name_' + t);
+  if (lbl && META[k]) lbl.textContent = META[k].label;
+  box.closest('.f-sec').classList.add('has-deep-focus');
+  box.classList.add('focus-active');
+  document.body.classList.add('in-formula-focus');
+  syncVV();
+  trackVV(900);
+});
+$('learn').addEventListener('focusout', () => {
+  if (!activeBox) return;
+  clearTimeout(focusTimer);
+  focusTimer = setTimeout(() => {
+    const cur = document.activeElement;
+    if (!cur || !activeBox || !activeBox.contains(cur) || !cur.matches('.v input')) closeFocusMode();
+  }, 110);
+});
+$('learn').addEventListener('pointerdown', e => {
+  if (!activeBox) return;
+  const stepBtn = e.target.closest('[data-fstep]');
+  if (stepBtn && activeInput) {
+    e.preventDefault();
+    const d = +stepBtn.dataset.fstep, k = activeInput.dataset.k, st = (META[k] && META[k].step) || 1;
+    if (k === 'T') { setT(+(T + d * st).toFixed(2)); activeInput.value = T; }
+    else { setP(k, +(p[k] + d * st).toFixed(2)); activeInput.value = p[k]; }
+    fw(activeInput); return;
+  }
+  if (e.target.closest('.rs-card') || e.target.closest('.f-head-done')) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+});
+
+const sheet = o => { $('par').classList.toggle('open', o); document.documentElement.classList.toggle('lock-scroll', o); };
+$('fab').onclick = () => sheet(true); $('done').onclick = () => sheet(false);
+const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches;
+$('th').onclick = () => {
+  document.documentElement.dataset.theme = isDark() ? 'light' : 'dark';
+  const t0 = performance.now(), anim = now => { draw(); if (now - t0 < 400) requestAnimationFrame(anim); };
+  requestAnimationFrame(anim);
+};
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', draw);
+
+new ResizeObserver(resize).observe($('plot'));
+buildLearn(); renderLg(); renderRes(); renderLearn(); resize(); fit(); applyFMode(); centerExcChip(false);
+document.fonts && document.fonts.ready.then(draw);
+</script>
+</body>
+</html>

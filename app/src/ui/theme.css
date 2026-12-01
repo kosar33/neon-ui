@@ -1,0 +1,387 @@
+/* Визуальная система «Obsidian Lab» — из reference/kapital-visual.html.
+   Тёмная тема по умолчанию, светлая — [data-theme="light"], чистый @media print.
+   НЕ включены: 3D-скролл, виньетка, scroll-snap, скрытая пружина, Google Fonts. */
+
+:root {
+  --bg: #dfdbd0;
+  --solid: #d2cdc0;
+  --tx: #201f26;
+  --mu: #686472;
+  --grid: rgba(25, 22, 38, 0.075);
+  --inv: rgba(25, 22, 38, 0.18);
+  --fld: rgba(25, 22, 38, 0.07);
+  --ac: #4f46e5;
+  --co: #d46517;
+  --cp: #6b4ce0;
+  --ct: #0a8a76;
+  --coral: #d92d4b;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b0b0f;
+  --solid: #16161e;
+  --tx: #f2f1f6;
+  --mu: #8f8d9d;
+  --grid: rgba(255, 255, 255, 0.055);
+  --inv: rgba(255, 255, 255, 0.18);
+  --fld: rgba(255, 255, 255, 0.06);
+  --ac: #8b85ff;
+  --co: #ff9d55;
+  --cp: #a58bff;
+  --ct: #2de0c3;
+  --coral: #ff6b81;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--tx);
+  font: 15px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+button {
+  font-family: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* ── Топбар ─────────────────────────────────────────────────────────────── */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 6px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.top-title {
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex: none;
+}
+
+/* ── Капсулы .v (формульные значения) ───────────────────────────────────── */
+.v {
+  --vc: var(--ac);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 42px;
+  border-radius: 13px;
+  padding: 6px 13px;
+  margin: 2px 3px;
+  background: color-mix(in srgb, var(--vc) 18%, transparent);
+  line-height: 1.2;
+  vertical-align: middle;
+  font: 700 16.5px Inter, sans-serif;
+  cursor: text;
+}
+
+.v-S { --vc: var(--co); }
+.v-M { --vc: var(--cp); }
+.v-r { --vc: var(--ct); }
+.v-g { --vc: var(--ac); }
+.v-T { --vc: var(--mu); }
+.v-coral { --vc: var(--coral); }
+
+.v input {
+  border: 0;
+  background: none;
+  color: var(--tx);
+  font: inherit;
+  padding: 4px 0;
+  outline: 0;
+  min-width: 2.4ch;
+  max-width: 11ch;
+  text-align: right;
+  -moz-appearance: textfield;
+}
+
+.v input::-webkit-outer-spin-button,
+.v input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.v u {
+  text-decoration: none;
+  color: var(--mu);
+  font-size: 0.78em;
+  font-weight: 600;
+}
+
+.v:focus-within {
+  box-shadow: 0 0 0 2px var(--vc);
+  background: var(--solid);
+}
+
+/* ── Полоса .bar ────────────────────────────────────────────────────────── */
+.bar {
+  height: 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  display: flex;
+  background: var(--fld);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--inv);
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  flex: 1;
+}
+
+/* ── Пары .rs-pair ──────────────────────────────────────────────────────── */
+.rs-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.rs-card {
+  background: var(--solid);
+  border-radius: 12px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+.rs-card-val {
+  font-weight: 700;
+  font-size: 16px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+/* ── Шаги .steps ────────────────────────────────────────────────────────── */
+.steps {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: s;
+  display: grid;
+  gap: 10px;
+}
+
+.steps li {
+  counter-increment: s;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 1px 10px;
+  font-size: 13.5px;
+}
+
+.steps li::before {
+  content: counter(s);
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ac);
+  color: #f2f1f6;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 11.5px;
+}
+
+.steps span {
+  color: var(--mu);
+}
+
+/* ── Фокус-оверлей формулы (.f-box.focus-active) ────────────────────────── */
+.f-box {
+  position: relative;
+}
+
+.f-head,
+.f-bar {
+  display: none;
+}
+
+.f-box.focus-active {
+  position: fixed !important;
+  top: var(--fvt, 0px) !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: var(--fvh, 100dvh) !important;
+  z-index: 9999 !important;
+  margin: 0 !important;
+  background: var(--bg);
+  padding: 8px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.f-box.focus-active .f-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 2px;
+  flex: none;
+}
+
+.f-box.focus-active .mf {
+  flex: 1;
+  min-height: 0;
+  align-content: center;
+  justify-content: center;
+  font-size: clamp(22px, 6.2vw, 34px);
+  padding: 0;
+  overflow: auto;
+}
+
+.f-box.focus-active .f-meta {
+  margin-top: 0;
+  gap: 6px;
+  flex: none;
+}
+
+.f-box.focus-active .f-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--solid);
+  border-radius: 12px;
+  padding: 5px 9px 5px 12px;
+  flex: none;
+}
+
+.f-bar button {
+  min-width: 44px;
+  min-height: 36px;
+  border-radius: 10px;
+  background: var(--fld);
+  font-weight: 700;
+  font-size: 18px;
+}
+
+/* ── Прочие примитивы ───────────────────────────────────────────────────── */
+.card {
+  background: var(--solid);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.muted {
+  color: var(--mu);
+}
+
+.btn {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--fld);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.btn-primary {
+  background: var(--ac);
+  color: #0b0b0f;
+}
+
+.btn-coral {
+  background: var(--coral);
+  color: #0b0b0f;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ── Печать ─────────────────────────────────────────────────────────────── */
+@media print {
+  :root,
+  :root[data-theme="dark"] {
+    --bg: #ffffff;
+    --solid: #f4f2ec;
+    --tx: #000000;
+    --mu: #444444;
+    --grid: rgba(0, 0, 0, 0.12);
+    --inv: rgba(0, 0, 0, 0.2);
+    --fld: rgba(0, 0, 0, 0.06);
+    --ac: #3730a3;
+    --co: #b45309;
+    --cp: #5b21b6;
+    --ct: #0f766e;
+    --coral: #be123c;
+  }
+
+  .top,
+  .btn,
+  .f-bar,
+  .no-print {
+    display: none !important;
+  }
+
+  .card,
+  .rs-card {
+    break-inside: avoid;
+    border: 1px solid var(--grid);
+  }
+
+  a[href]::after {
+    content: " (" attr(href) ")";
+    font-size: 10px;
+    color: var(--mu);
+  }
+}

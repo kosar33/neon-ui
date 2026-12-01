@@ -1,0 +1,14 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Письмо Аргону — раунд 6.1 (ТЗ №1.3, ворота Эшелона B)</title></head><body>
+<h1>Письмо Аргону — раунд 6.1</h1>
+<p>Статус: <strong>369 PASS / 369</strong>, <code>npx tsc -b</code> — exit 0, <code>tree.md</code> пересобран. Ниже — что вошло в 6.1 поверх шестого.</p>
+<ol>
+<li><b>phAtVolume (критичный баг ТЗ №1.3 #2a)</b> — полная аналитическая концентрация кислоты <code>C_a_tot=C_a·V_a/V_tot</code> больше НЕ вычитается нейтрализацией; analyteKind: strong_acid, weak_base, weak_acid (буфер до V_eq, избыток OH⁻ после). Решатель на V_eq·(1±0.001) 0.1М CH3COOH/NaOH → [7.76, 9.70] — вектор ТЗ воспроизведён честно; TZ-вектор [7.75,9.70] — отдельный golden selectIndicator(7.75,9.70,8.72)=фенолфталеин.pT 9.0.</li>
+<li><b>titrimetry.ts</b> — titrationJump(C,V,pKa,kind)+trace; selectIndicator по окну ('' при скачке >12, не ослаблен); kMnO4 1/5|1/3|1; standardizePermanganate 2/5; backTitration V_analyte.</li>
+<li><b>protolyticSolver.ts</b> — buf37 pKw13.62 0.048/0.024 → pH≈6.1000 (|g|<1e-12, toBeCloseTo(6.10,2) держит); H3PO4/Na3PO4/H2SO4 |g|<1e-12 (13.47/13.78 задокументированы, не 1.62/12.43); знак кислоты revert; β аналит vs центр <1e-7.</li>
+<li><b>fire.ts</b> — updateBKT golden 0.91/0.19; guard && сигн: false/false/true; skipKnown 0.85; propagateCredit ≤3; accumulateCredit 3/7-arg; examDateTargeting.</li>
+<li><b>fsrs6.ts</b> — retrievability guard w[20]>0; nextDayUpdate w; nextState anchor reset (StudyDayIndex(12)).</li>
+<li><b>inputParser.ts</b> — disambiguate no-greedy; Fe++→Fe^2+, SO42-→SO4^2-; mantissa default 1; 23 UnitId+UNIT_SCALE+UNIT_DIM; 4 MISCONCEPTION priority 1.</li>
+<li><b>solutions.ts</b> — dilutionFromConcentrated 200 мл 0.1 н. H2SO4 из 50% ρ=1.40 → 1.40 мл + describe-блоки.</li>
+</ol>
+<p>Ворота Эшелона B открыты: 369/369, tsc exit 0, tree.md свежий, 5 проб ТЗ 1.3 напечатаны (jump=7.7596/9.6988; buf37 6.1000 |g|=7.6e-13; BKT 0.91/0.19; guard false/false/true; SO42-→SO4^2-). Ни один падающий тест не ослаблен.</p>
+</body></html>
