@@ -1,44 +1,62 @@
-/** Крошечный store на useSyncExternalStore + persist в storage ядра. */
+/** Реактивное хранилище поверх безопасного lib/storage.ts (без внешних зависимостей). */
 import { useSyncExternalStore } from 'react';
-import { safeGet, safeSet } from '../lib/storage';
+import { safeGet, safeRemove, safeSet } from '../lib/storage';
 
 export interface Store<T> {
   get: () => T;
   set: (next: T | ((prev: T) => T)) => void;
-  subscribe: (l: () => void) => () => void;
-  use: () => T;
+  reset: () => void;
+  subscribe: (fn: () => void) => () => void;
 }
 
-export function createStore<T>(key: string, initial: T, revive?: (raw: unknown) => T): Store<T> {
-  const load = (): T => {
-    const raw = safeGet(key);
-    if (!raw) return initial;
-    try {
+export function createStore<T>(
+  storageKey: string,
+  initial: T,
+  sanitize?: (raw: unknown) => T,
+): Store<T> {
+  let state: T = initial;
+  try {
+    const raw = safeGet(storageKey);
+    if (raw) {
       const parsed = JSON.parse(raw) as unknown;
-      return revive ? revive(parsed) : (parsed as T);
-    } catch {
-      return initial;
+      state = sanitize ? sanitize(parsed) : ({ ...initial, ...(parsed as Partial<T>) } as T);
     }
-  };
+  } catch {
+    state = initial;
+  }
 
-  let state: T = load();
   const listeners = new Set<() => void>();
-
-  const subscribe = (l: () => void) => {
-    listeners.add(l);
-    return () => {
-      listeners.delete(l);
-    };
+  const emit = () => {
+    for (const fn of listeners) fn();
   };
 
   return {
     get: () => state,
     set: (next) => {
-      state = typeof next === 'function' ? (next as (prev: T) => T)(state) : next;
-      safeSet(key, JSON.stringify(state));
-      listeners.forEach((l) => l());
+      const resolved = typeof next === 'function' ? (next as (p: T) => T)(state) : next;
+      if (Object.is(resolved, state)) return;
+      state = resolved;
+      try {
+        safeSet(storageKey, JSON.stringify(state));
+      } catch {
+        /* fallback уже в памяти */
+      }
+      emit();
     },
-    subscribe,
-    use: () => useSyncExternalStore(subscribe, () => state),
+    reset: () => {
+      state = initial;
+      safeRemove(storageKey);
+      emit();
+    },
+    subscribe: (fn) => {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
   };
+}
+
+export function useStore<T>(store: Store<T>): T {
+  return useSyncExternalStore(store.subscribe, store.get, store.get);
 }

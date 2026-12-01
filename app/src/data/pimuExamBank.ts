@@ -163,7 +163,7 @@ export const WEEK1_PROBLEMS: WeekDay[] = [
     day: 6,
     topicId: 'T3',
     problems: [
-      { id: 'Рубежный контроль (2)', kind: 'control', condition: '200 мл 0,1 М CH₃COOH приготовить из 80% (ρ = 1,070).', answer: '1,40 мл ледяной уксусной кислоты' },
+      { id: 'Рубежный контроль (2)', kind: 'control', condition: '200 мл 0,1 М CH₃COOH приготовить из 80% (ρ = 1,070).', answer: '1,40 мл 80% уксусной кислоты' },
       { id: 'Рубежный контроль (3)', kind: 'control', condition: '5 мл H₂SO₄ + 3,5 мл NaOH (T = 0,004900 г/мл) — масса H₂SO₄ в 100 мл.', answer: '0,4202 г' },
     ],
   },

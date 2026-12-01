@@ -1,16 +1,41 @@
-/** Полоса .bar: доля (0..1) + подпись. */
-export function Bar({ frac, label }: { frac: number; label?: string }) {
-  const p = Math.max(0, Math.min(1, Number.isFinite(frac) ? frac : 0));
+/** Тонкий прогресс-бар с семантическим акцентом (без pill-шума). */
+export function Bar({
+  value,
+  max,
+  tone = 'ac',
+  label,
+}: {
+  value: number;
+  max: number;
+  tone?: 'ac' | 'ct' | 'co' | 'bad';
+  label?: string;
+}) {
+  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
+  const color =
+    tone === 'ct' ? 'var(--ct)' : tone === 'co' ? 'var(--co)' : tone === 'bad' ? 'var(--bad)' : 'var(--ac)';
+
   return (
-    <div>
-      {label ? (
-        <div className="spread" style={{ fontSize: 12.5, marginBottom: 3 }}>
-          <span className="muted">{label}</span>
-          <span className="muted">{Math.round(p * 100)}%</span>
+    <div className="w-full space-y-1">
+      {label && (
+        <div className="flex items-center justify-between text-xs lab-muted">
+          <span>{label}</span>
+          <span className="num font-semibold" style={{ color: 'var(--tx)' }}>
+            {Math.round(value)} / {max}
+          </span>
         </div>
-      ) : null}
-      <div className="bar">
-        <span style={{ width: `${p * 100}%` }} />
+      )}
+      <div
+        className="h-2 w-full overflow-hidden rounded-full"
+        style={{ background: 'var(--fld)' }}
+        role="progressbar"
+        aria-valuenow={Math.round(value)}
+        aria-valuemin={0}
+        aria-valuemax={max}
+      >
+        <div
+          className="h-full rounded-full transition-all duration-300"
+          style={{ width: `${pct}%`, background: color }}
+        />
       </div>
     </div>
   );

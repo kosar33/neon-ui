@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import katex from 'katex';
 import { TEX } from './tex';
+import { EXTRA_THEORY_SKELETONS } from '../data/pimuExtraBank';
+import { FORMULA_TEX } from '../data/pimuExamBank';
 
 /* Гарантия «100% без ошибок рендеринга»: каждая TeX-строка курса
  * прогоняется через KaTeX с throwOnError:true. Сырых $...$ и \ce{} нет. */
@@ -21,7 +23,11 @@ function walk(dir: string): string[] {
 const SRC = fileURLToPath(new URL('../', import.meta.url));
 
 function collectTex(): string[] {
-  const set = new Set<string>(Object.values(TEX));
+  const set = new Set<string>([
+    ...Object.values(TEX),
+    ...Object.values(FORMULA_TEX),
+    ...EXTRA_THEORY_SKELETONS.flatMap((s) => s.formulasLatex),
+  ]);
   for (const file of walk(SRC)) {
     const src = readFileSync(file, 'utf8');
     for (const m of src.matchAll(/tex="([^"]+)"/g)) set.add(m[1]);

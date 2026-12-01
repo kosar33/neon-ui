@@ -1,15 +1,15 @@
-/** Рендер RichToken[] ядра: только через <ChemFormula/>. */
+/** Рендер RichToken[] (text / tex / species) из core/tokens.ts строго через KaTeX. */
 import type { RichToken } from '../core/tokens';
-import { ChemFormula } from './ChemFormula';
+import { ChemFormula, ionStringToTex } from './ChemFormula';
 
-export function Rich({ tokens }: { tokens: RichToken[] }) {
+export function Rich({ tokens, className = '' }: { tokens: RichToken[]; className?: string }) {
   return (
-    <>
-      {tokens.map((t, i) => {
-        if (t.type === 'tex') return <ChemFormula key={i} tex={t.content} />;
-        if (t.type === 'species') return <ChemFormula key={i} tex={`\\mathrm{${t.content}}`} />;
-        return <span key={i}>{t.content}</span>;
+    <span className={`inline-flex flex-wrap items-baseline gap-1 ${className}`}>
+      {tokens.map((tok, i) => {
+        if (tok.type === 'tex') return <ChemFormula key={i} tex={tok.content} />;
+        if (tok.type === 'species') return <ChemFormula key={i} tex={ionStringToTex(tok.content)} />;
+        return <span key={i}>{tok.content}</span>;
       })}
-    </>
+    </span>
   );
 }

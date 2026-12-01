@@ -1,30 +1,60 @@
-/** Прогресс: день, закрытые вопросы, архив ловушек, FSRS-6/FIRe/BKT по узлам. */
-import type { DayAnchor, BKTState } from '../core/fire';
+/** Прогресс ученика: FSRS-6 состояния, суточные якоря FIRe, BKT-модели,
+ *  закрытые вопросы (1..45), личный архив пойманных ловушек, экспорт/импорт JSON. */
 import type { FSRS6State } from '../core/fsrs6';
-import type { Grade } from '../core/fsrs6';
+import type { BKTState, DayAnchor } from '../core/fire';
+import type { ExamScope } from '../core/curriculum';
 import { createStore } from './store';
 
 export interface TrapRecord {
   id: string;
+  code: string;
+  taskId: string;
+  taskPrompt: string;
+  entered: string;
+  hint: string;
+  topicId: string;
+  ts: number;
+  resolved?: boolean;
+}
+
+export interface MockExamRecord {
+  id: string;
+  ticketId: string;
+  scope: ExamScope;
   day: number;
   ts: number;
-  questionId?: number;
-  taskId?: number;
-  misconceptionId?: string;
-  note?: string;
+  theoryDone: number;
+  problemCorrect: boolean;
 }
 
 export interface Progress {
+  /** Текущий день 46-дневного маршрута (1..46). */
   day: number;
+  /** Закрытые экзаменационные вопросы (1..45). */
   closed: number[];
+  /** Лично пойманные ловушки (misconceptionCode из gradeAnswer). */
   traps: TrapRecord[];
+  /** Валидные FSRS-6 состояния по id узлов учебного плана. */
   fsrs: Record<string, FSRS6State>;
+  /** Суточные якоря FIRe по id узлов. */
   fire: Record<string, DayAnchor>;
+  /** BKT-состояния по id узлов. */
   bkt: Record<string, BKTState>;
+  /** Решённые задачи и уравнения (id). */
   done: string[];
+  /** XP, набранные за текущий учебный день. */
+  xpToday: number;
+  /** День, к которому относится xpToday. */
+  xpDay: number;
+  /** Скрытая телеметрия для FatigueGuard (не выводится в UI). */
+  tSolveRatios: number[];
+  peekingCount: number;
+  attemptCount: number;
+  /** История пробных билетов. */
+  mockHistory: MockExamRecord[];
 }
 
-export const DEFAULT_PROGRESS: Progress = {
+export const INITIAL_PROGRESS: Progress = {
   day: 1,
   closed: [],
   traps: [],
@@ -32,72 +62,190 @@ export const DEFAULT_PROGRESS: Progress = {
   fire: {},
   bkt: {},
   done: [],
+  xpToday: 0,
+  xpDay: 1,
+  tSolveRatios: [],
+  peekingCount: 0,
+  attemptCount: 0,
+  mockHistory: [],
 };
 
-function revive(raw: unknown): Progress {
-  const p = (raw ?? {}) as Partial<Progress>;
+function isValidFsrsState(v: unknown): v is FSRS6State {
+  if (!v || typeof v !== 'object') return false;
+  const o = v as Record<string, unknown>;
+  return (
+    typeof o.D === 'number' &&
+    Number.isFinite(o.D) &&
+    typeof o.S === 'number' &&
+    Number.isFinite(o.S) &&
+    typeof o.lastReviewDay === 'number' &&
+    Number.isInteger(o.lastReviewDay) &&
+    o.lastReviewDay >= 0
+  );
+}
+
+function sanitizeProgress(raw: unknown): Progress {
+  if (!raw || typeof raw !== 'object') return { ...INITIAL_PROGRESS };
+  const o = raw as Partial<Progress>;
+  const day = typeof o.day === 'number' && o.day >= 1 && o.day <= 46 ? Math.floor(o.day) : 1;
+  const closed = Array.isArray(o.closed)
+    ? [...new Set(o.closed.filter((n): n is number => typeof n === 'number' && n >= 1 && n <= 45))]
+    : [];
+  const fsrs: Record<string, FSRS6State> = {};
+  if (o.fsrs && typeof o.fsrs === 'object') {
+    for (const [k, v] of Object.entries(o.fsrs)) {
+      if (isValidFsrsState(v)) fsrs[k] = v;
+    }
+  }
+  const fire: Record<string, DayAnchor> =
+    o.fire && typeof o.fire === 'object' ? { ...(o.fire as Record<string, DayAnchor>) } : {};
+  const bkt: Record<string, BKTState> =
+    o.bkt && typeof o.bkt === 'object' ? { ...(o.bkt as Record<string, BKTState>) } : {};
+  const traps = Array.isArray(o.traps) ? o.traps.filter((t) => t && typeof t.code === 'string') : [];
+  const done = Array.isArray(o.done) ? [...new Set(o.done.filter((x): x is string => typeof x === 'string'))] : [];
+  const xpDay = typeof o.xpDay === 'number' ? o.xpDay : day;
+  const xpToday = xpDay === day && typeof o.xpToday === 'number' ? o.xpToday : 0;
+  const tSolveRatios = Array.isArray(o.tSolveRatios)
+    ? o.tSolveRatios.filter((x): x is number => typeof x === 'number' && Number.isFinite(x)).slice(-12)
+    : [];
+  const peekingCount = typeof o.peekingCount === 'number' && o.peekingCount >= 0 ? o.peekingCount : 0;
+  const attemptCount = typeof o.attemptCount === 'number' && o.attemptCount >= 0 ? o.attemptCount : 0;
+  const mockHistory = Array.isArray(o.mockHistory) ? o.mockHistory : [];
+
   return {
-    day: typeof p.day === 'number' && p.day >= 1 && p.day <= 46 ? Math.round(p.day) : 1,
-    closed: Array.isArray(p.closed) ? p.closed.filter((x) => typeof x === 'number') : [],
-    traps: Array.isArray(p.traps) ? (p.traps as TrapRecord[]) : [],
-    fsrs: p.fsrs && typeof p.fsrs === 'object' ? p.fsrs : {},
-    fire: p.fire && typeof p.fire === 'object' ? p.fire : {},
-    bkt: p.bkt && typeof p.bkt === 'object' ? p.bkt : {},
-    done: Array.isArray(p.done) ? p.done.filter((x) => typeof x === 'string') : [],
+    day,
+    closed,
+    traps,
+    fsrs,
+    fire,
+    bkt,
+    done,
+    xpToday,
+    xpDay,
+    tSolveRatios,
+    peekingCount,
+    attemptCount,
+    mockHistory,
   };
 }
 
-export const progressStore = createStore<Progress>('himiya-neon-progress-v1', DEFAULT_PROGRESS, revive);
+export const progressStore = createStore<Progress>('hbz.progress.v2', INITIAL_PROGRESS, sanitizeProgress);
 
 export const progressActions = {
   setDay(day: number) {
-    progressStore.set((p) => ({ ...p, day: Math.max(1, Math.min(46, Math.round(day))) }));
+    const clamped = Math.max(1, Math.min(46, Math.round(day)));
+    progressStore.set((p) => ({
+      ...p,
+      day: clamped,
+      xpToday: p.xpDay === clamped ? p.xpToday : 0,
+      xpDay: clamped,
+    }));
   },
-  closeQuestion(id: number) {
-    progressStore.set((p) => (p.closed.includes(id) ? p : { ...p, closed: [...p.closed, id] }));
+
+  toggleClosed(questionId: number) {
+    progressStore.set((p) => {
+      const exists = p.closed.includes(questionId);
+      const closed = exists
+        ? p.closed.filter((id) => id !== questionId)
+        : [...p.closed, questionId].sort((a, b) => a - b);
+      return { ...p, closed };
+    });
   },
-  reopenQuestion(id: number) {
-    progressStore.set((p) => ({ ...p, closed: p.closed.filter((x) => x !== id) }));
+
+  closeQuestion(questionId: number) {
+    progressStore.set((p) => {
+      if (p.closed.includes(questionId)) return p;
+      return { ...p, closed: [...p.closed, questionId].sort((a, b) => a - b) };
+    });
   },
-  addTrap(trap: Omit<TrapRecord, 'id' | 'ts'> & { id?: string; ts?: number }) {
-    const rec: TrapRecord = {
-      ...trap,
-      id: trap.id ?? `trap-${trap.day}-${Date.now()}`,
-      ts: trap.ts ?? Date.now(),
-    };
-    progressStore.set((p) => (p.traps.some((t) => t.id === rec.id) ? p : { ...p, traps: [rec, ...p.traps] }));
+
+  markDone(itemId: string, xpGain = 0) {
+    progressStore.set((p) => {
+      const already = p.done.includes(itemId);
+      const done = already ? p.done : [...p.done, itemId];
+      const xpToday = (p.xpDay === p.day ? p.xpToday : 0) + (already ? 0 : xpGain);
+      return { ...p, done, xpToday, xpDay: p.day };
+    });
   },
-  removeTrap(id: string) {
-    progressStore.set((p) => ({ ...p, traps: p.traps.filter((t) => t.id !== id) }));
+
+  addXP(amount: number) {
+    progressStore.set((p) => ({
+      ...p,
+      xpToday: (p.xpDay === p.day ? p.xpToday : 0) + Math.max(0, amount),
+      xpDay: p.day,
+    }));
   },
-  markDone(id: string) {
-    progressStore.set((p) => (p.done.includes(id) ? p : { ...p, done: [...p.done, id] }));
+
+  logTrap(entry: Omit<TrapRecord, 'id' | 'ts'>) {
+    progressStore.set((p) => {
+      const id = `${entry.code}:${entry.taskId}:${Date.now()}`;
+      const next: TrapRecord = { ...entry, id, ts: Date.now(), resolved: false };
+      return { ...p, traps: [next, ...p.traps].slice(0, 200) };
+    });
   },
-  setFSRS(nodeId: string, st: FSRS6State) {
-    progressStore.set((p) => ({ ...p, fsrs: { ...p.fsrs, [nodeId]: st } }));
+
+  resolveTrap(trapId: string) {
+    progressStore.set((p) => ({
+      ...p,
+      traps: p.traps.map((t) => (t.id === trapId ? { ...t, resolved: true } : t)),
+    }));
   },
-  setFire(nodeId: string, a: DayAnchor) {
-    progressStore.set((p) => ({ ...p, fire: { ...p.fire, [nodeId]: a } }));
+
+  recordTelemetry(opts: { tSolveRatio?: number; peeked?: boolean; attempted?: boolean }) {
+    progressStore.set((p) => ({
+      ...p,
+      tSolveRatios:
+        opts.tSolveRatio !== undefined
+          ? [...p.tSolveRatios, opts.tSolveRatio].slice(-12)
+          : p.tSolveRatios,
+      peekingCount: p.peekingCount + (opts.peeked ? 1 : 0),
+      attemptCount: p.attemptCount + (opts.attempted ? 1 : 0),
+    }));
   },
-  setBKT(nodeId: string, s: BKTState) {
-    progressStore.set((p) => ({ ...p, bkt: { ...p.bkt, [nodeId]: s } }));
+
+  commitReview(patch: {
+    fsrs: Record<string, FSRS6State>;
+    fire: Record<string, DayAnchor>;
+    bkt: Record<string, BKTState>;
+    xpGain?: number;
+  }) {
+    progressStore.set((p) => ({
+      ...p,
+      fsrs: patch.fsrs,
+      fire: patch.fire,
+      bkt: patch.bkt,
+      xpToday: (p.xpDay === p.day ? p.xpToday : 0) + (patch.xpGain ?? 0),
+      xpDay: p.day,
+    }));
   },
-  recordGrade(nodeId: string, G: Grade) {
-    progressStore.set((p) => ({ ...p, fsrs: { ...p.fsrs, [nodeId]: { ...(p.fsrs[nodeId] ?? ({} as FSRS6State)), G } } }));
+
+  recordMock(rec: Omit<MockExamRecord, 'id' | 'ts'>) {
+    progressStore.set((p) => ({
+      ...p,
+      mockHistory: [{ ...rec, id: `mock-${Date.now()}`, ts: Date.now() }, ...p.mockHistory].slice(0, 50),
+    }));
   },
+
   exportJSON(): string {
-    return JSON.stringify(progressStore.get(), null, 2);
+    return JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), progress: progressStore.get() }, null, 2);
   },
-  importJSON(text: string): { ok: boolean; error?: string } {
+
+  importJSON(raw: string): { ok: boolean; error?: string } {
     try {
-      const parsed = JSON.parse(text) as unknown;
-      progressStore.set(revive(parsed));
+      const parsed = JSON.parse(raw) as { progress?: unknown } | unknown;
+      const candidate =
+        parsed && typeof parsed === 'object' && 'progress' in parsed
+          ? (parsed as { progress: unknown }).progress
+          : parsed;
+      const clean = sanitizeProgress(candidate);
+      progressStore.set(clean);
       return { ok: true };
-    } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : 'некорректный JSON' };
+    } catch {
+      return { ok: false, error: 'Не удалось разобрать JSON. Проверьте целостность файла резервной копии.' };
     }
   },
-  reset() {
-    progressStore.set({ ...DEFAULT_PROGRESS });
+
+  resetAll() {
+    progressStore.reset();
   },
 };

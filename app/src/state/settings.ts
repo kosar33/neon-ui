@@ -1,39 +1,64 @@
-/** Настройки: тема, бюджет, режим экзамена, онбординг. */
+/** Настройки платформы: тёмная тема по умолчанию (Obsidian Lab), бюджет, режим 32/45,
+ *  пресет констант ПИМУ/ИЮПАК и блокировка справочника во время слепого контроля. */
 import type { ExamScope } from '../core/curriculum';
+import type { ConstantsPreset } from '../core/units';
 import { createStore } from './store';
 
 export type Theme = 'dark' | 'light';
-export type Budget = 30 | 45 | 60;
+export type BudgetXP = 30 | 45 | 60;
 
 export interface Settings {
   theme: Theme;
-  budget: Budget;
+  budgetXP: BudgetXP;
   scope: ExamScope;
+  preset: ConstantsPreset;
   onboarded: boolean;
+  blindLockActive: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = {
+function hasAutostartParam(): boolean {
+  try {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return params.get('autostart') === '1';
+  } catch {
+    return false;
+  }
+}
+
+const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
-  budget: 45,
+  budgetXP: 45,
   scope: 'core32',
-  onboarded: false,
+  preset: 'pimu',
+  onboarded: hasAutostartParam(),
+  blindLockActive: false,
 };
 
-function revive(raw: unknown): Settings {
-  const p = (raw ?? {}) as Partial<Settings>;
+export const settingsStore = createStore<Settings>('hbz.settings.v2', DEFAULT_SETTINGS, (raw) => {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<Settings>;
+  const theme: Theme = obj.theme === 'light' ? 'light' : 'dark';
+  const budgetXP: BudgetXP = obj.budgetXP === 30 || obj.budgetXP === 60 ? obj.budgetXP : 45;
+  const scope: ExamScope = obj.scope === 'extended45' ? 'extended45' : 'core32';
+  const preset: ConstantsPreset = obj.preset === 'iupac' ? 'iupac' : 'pimu';
+  const onboarded = hasAutostartParam() || Boolean(obj.onboarded);
   return {
-    theme: p.theme === 'light' ? 'light' : 'dark',
-    budget: p.budget === 30 || p.budget === 60 ? p.budget : 45,
-    scope: p.scope === 'extended45' ? 'extended45' : 'core32',
-    onboarded: Boolean(p.onboarded),
+    theme,
+    budgetXP,
+    scope,
+    preset,
+    onboarded,
+    blindLockActive: false, // блокировка всегда снимается при новом запуске
   };
-}
-
-export const settingsStore = createStore<Settings>('himiya-neon-settings-v1', DEFAULT_SETTINGS, revive);
+});
 
 export function applyTheme(theme: Theme): void {
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', theme === 'dark' ? '#0b0b0f' : '#faf9f5');
+  }
 }
 
 export const settingsActions = {
@@ -42,17 +67,26 @@ export const settingsActions = {
     applyTheme(theme);
   },
   toggleTheme() {
-    const t = settingsStore.get().theme === 'dark' ? 'light' : 'dark';
-    settingsStore.set((s) => ({ ...s, theme: t }));
-    applyTheme(t);
+    const next: Theme = settingsStore.get().theme === 'dark' ? 'light' : 'dark';
+    settingsStore.set((s) => ({ ...s, theme: next }));
+    applyTheme(next);
   },
-  setBudget(budget: Budget) {
-    settingsStore.set((s) => ({ ...s, budget }));
+  setBudget(budgetXP: BudgetXP) {
+    settingsStore.set((s) => ({ ...s, budgetXP }));
   },
   setScope(scope: ExamScope) {
     settingsStore.set((s) => ({ ...s, scope }));
   },
-  finishOnboarding() {
+  setPreset(preset: ConstantsPreset) {
+    settingsStore.set((s) => ({ ...s, preset }));
+  },
+  completeOnboarding() {
     settingsStore.set((s) => ({ ...s, onboarded: true }));
+  },
+  reopenOnboarding() {
+    settingsStore.set((s) => ({ ...s, onboarded: false }));
+  },
+  setBlindLock(active: boolean) {
+    settingsStore.set((s) => ({ ...s, blindLockActive: active }));
   },
 };
