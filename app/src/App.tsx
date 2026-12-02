@@ -78,6 +78,8 @@ export default function App() {
   const [examMode, setExamMode] = useState<ExamMode>('mock');
   const [controlDay, setControlDay] = useState<number>(7);
   const [seamlessTransition, setSeamlessTransition] = useState(false);
+  const [requestedStep, setRequestedStep] = useState<{ day: number; screenIdx: number; nonce: number } | null>(null);
+  const [returnContext, setReturnContext] = useState<{ day: number; screenIdx: number; label: string } | null>(null);
 
   useEffect(() => {
     applyTheme(settings.theme);
@@ -176,33 +178,80 @@ export default function App() {
   if (settings.tunnelMode) {
     const goDay = (targetDay: number) => {
       setSeamlessTransition(true);
+      setRequestedStep(null);
+      setReturnContext(null);
       progressActions.setDay(Math.max(1, Math.min(46, targetDay)));
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     };
+
+    const jumpToDayStep = (
+      targetDay: number,
+      targetScreenIdx: number,
+      from?: { day: number; screenIdx: number; label: string },
+    ) => {
+      setSeamlessTransition(true);
+      setRequestedStep({ day: targetDay, screenIdx: targetScreenIdx, nonce: Date.now() });
+      setReturnContext(from ?? null);
+      progressActions.setDay(Math.max(1, Math.min(46, targetDay)));
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    };
+
+    const handleReturnBack = () => {
+      if (!returnContext) return;
+      const dest = returnContext;
+      setSeamlessTransition(true);
+      setRequestedStep({ day: dest.day, screenIdx: dest.screenIdx, nonce: Date.now() });
+      setReturnContext(null);
+      progressActions.setDay(dest.day);
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    };
+
+    const stepForCurrentDay =
+      requestedStep && requestedStep.day === progress.day ? requestedStep.screenIdx : undefined;
+    const stepNonce =
+      requestedStep && requestedStep.day === progress.day ? requestedStep.nonce : 0;
+
     return (
       <FocusOverlayProvider>
         {progress.day === 1 ? (
           <Day1TunnelScript
+            key={`d1-${stepNonce}`}
             seamlessTransition={seamlessTransition}
+            initialScreenIdx={stepForCurrentDay}
+            onSelectDay={goDay}
             onOpenDay2={() => goDay(2)}
+            returnContext={returnContext}
+            onReturnBack={handleReturnBack}
           />
         ) : progress.day === 2 ? (
           <Day2TunnelScript
+            key={`d2-${stepNonce}`}
             seamlessTransition={seamlessTransition}
+            initialScreenIdx={stepForCurrentDay}
+            onSelectDay={goDay}
+            onJumpToDayStep={jumpToDayStep}
             onPrevDay={() => goDay(1)}
             onOpenDay3={() => goDay(3)}
+            returnContext={returnContext}
+            onReturnBack={handleReturnBack}
           />
         ) : progress.day === 3 || progress.day === 4 ? (
           <Day34TunnelScript
-            key={progress.day}
+            key={`d${progress.day}-${stepNonce}`}
             day={progress.day}
             seamlessTransition={seamlessTransition}
+            initialScreenIdx={stepForCurrentDay}
+            onSelectDay={goDay}
+            onJumpToDayStep={jumpToDayStep}
             onPrevDay={() => goDay(progress.day - 1)}
             onNextDay={() => goDay(progress.day + 1)}
+            returnContext={returnContext}
+            onReturnBack={handleReturnBack}
           />
         ) : (
           <TunnelEntryView
             seamlessTransition={seamlessTransition}
+            onSelectDay={goDay}
             onPrevDay={() => goDay(progress.day - 1)}
             onStartTopic={startSession}
           />

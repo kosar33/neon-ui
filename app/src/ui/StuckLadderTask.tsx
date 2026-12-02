@@ -1,11 +1,13 @@
 /** Боевая задача с:
  *  1) Умной промежуточной диагностикой (1250 / 500 / 4,08 / 5102 и любые заданные ловушки);
  *  2) 3-шаговой лесенкой при застревании + изоморфной задачей-близнецом для честного закрытия;
- *  3) Мобильным клавиатурным оверлеем поверх visualViewport (< 960px), чтобы кнопка «Проверить»
- *     и диагностический ответ НИКОГДА не перекрывались экранной клавиатурой! */
+ *  3) Условие задачи и искомая величина ВСЕГДА остаются видимы при нажатии «Застрял» (и на ПК, и в мобильном доке!);
+ *  4) Персистентным сохранением ответов в tunnelHistoryStore — при возврате в пройденный день
+ *     видно все введённые числа и пройденные шаги! */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { parseChemNumber } from '../core/inputParser';
+import { tunnelHistoryActions, tunnelHistoryStore, type SavedTaskState } from '../state/tunnelHistory';
 import { ChemFormula } from './ChemFormula';
 
 export interface LadderMicroStep {
@@ -91,6 +93,24 @@ type MobileDockTarget =
   | { kind: 'ladder'; idx: number }
   | { kind: 'twin' };
 
+function readInitialTask(taskId: string): SavedTaskState {
+  const saved = tunnelHistoryStore.get().tasks[taskId];
+  if (saved) return saved;
+  return {
+    mainInput: '',
+    mainStatus: 'idle',
+    mainError: '',
+    ladderOpen: false,
+    ladderStepIdx: 0,
+    ladderInputs: ['', '', ''],
+    ladderDone: [false, false, false],
+    ladderFeedback: '',
+    twinInput: '',
+    twinStatus: 'idle',
+    twinError: '',
+  };
+}
+
 export function StuckLadderTask({
   spec,
   onMastered,
@@ -98,25 +118,56 @@ export function StuckLadderTask({
   spec: StuckLadderSpec;
   onMastered: (viaTwin: boolean) => void;
 }) {
-  const [mainInput, setMainInput] = useState('');
-  const [mainStatus, setMainStatus] = useState<'idle' | 'wrong' | 'intermediate' | 'solved'>('idle');
-  const [mainError, setMainError] = useState('');
+  const initial = readInitialTask(spec.id);
+  const [mainInput, setMainInput] = useState(initial.mainInput);
+  const [mainStatus, setMainStatus] = useState<'idle' | 'wrong' | 'intermediate' | 'solved'>(initial.mainStatus);
+  const [mainError, setMainError] = useState(initial.mainError);
 
   // 3-шаговая лесенка
-  const [ladderOpen, setLadderOpen] = useState(false);
-  const [ladderStepIdx, setLadderStepIdx] = useState(0);
-  const [ladderInputs, setLadderInputs] = useState<[string, string, string]>(['', '', '']);
-  const [ladderDone, setLadderDone] = useState<[boolean, boolean, boolean]>([false, false, false]);
-  const [ladderFeedback, setLadderFeedback] = useState<string>('');
+  const [ladderOpen, setLadderOpen] = useState(initial.ladderOpen);
+  const [ladderStepIdx, setLadderStepIdx] = useState(initial.ladderStepIdx);
+  const [ladderInputs, setLadderInputs] = useState<[string, string, string]>(initial.ladderInputs);
+  const [ladderDone, setLadderDone] = useState<[boolean, boolean, boolean]>(initial.ladderDone);
+  const [ladderFeedback, setLadderFeedback] = useState<string>(initial.ladderFeedback);
 
   // Изоморфная задача-близнец после прохождения лесенки
-  const [twinInput, setTwinInput] = useState('');
-  const [twinStatus, setTwinStatus] = useState<'idle' | 'wrong' | 'solved'>('idle');
-  const [twinError, setTwinError] = useState('');
+  const [twinInput, setTwinInput] = useState(initial.twinInput);
+  const [twinStatus, setTwinStatus] = useState<'idle' | 'wrong' | 'solved'>(initial.twinStatus);
+  const [twinError, setTwinError] = useState(initial.twinError);
 
   // Мобильный оверлей поверх visualViewport (< 960px)
   const [dockTarget, setDockTarget] = useState<MobileDockTarget | null>(null);
   const dockInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Сохраняем каждое изменение задачи, чтобы при возврате в день можно было полистать свои решения
+  useEffect(() => {
+    tunnelHistoryActions.saveTask(spec.id, {
+      mainInput,
+      mainStatus,
+      mainError,
+      ladderOpen,
+      ladderStepIdx,
+      ladderInputs,
+      ladderDone,
+      ladderFeedback,
+      twinInput,
+      twinStatus,
+      twinError,
+    });
+  }, [
+    spec.id,
+    mainInput,
+    mainStatus,
+    mainError,
+    ladderOpen,
+    ladderStepIdx,
+    ladderInputs,
+    ladderDone,
+    ladderFeedback,
+    twinInput,
+    twinStatus,
+    twinError,
+  ]);
 
   useEffect(() => {
     if (dockTarget) {
@@ -257,7 +308,17 @@ export function StuckLadderTask({
             </button>
           </div>
 
-          <p className="m-0 text-sm leading-relaxed">{prompt}</p>
+          {/* Условие задачи ВСЕГДА остаётся перед глазами в лесенке, чтобы все числа были под рукой! */}
+          {dockTarget.kind === 'ladder' && (
+            <div className="card-subtle py-2.5 px-3 space-y-1 text-xs leading-relaxed" data-dock-condition="true">
+              <div className="font-semibold lab-muted">
+                Условие · {spec.askLabel} ({spec.unit})
+              </div>
+              <p className="m-0">{spec.condition}</p>
+            </div>
+          )}
+
+          <p className="m-0 text-sm leading-relaxed font-medium">{prompt}</p>
 
           {formulaTex && (
             <div className="card-subtle py-2 px-3 katex-display-wrap text-sm">
@@ -305,7 +366,7 @@ export function StuckLadderTask({
                   setDockTarget({ kind: 'ladder', idx: 0 });
                 }}
               >
-                1-й шаг
+                Застрял (1-й шаг)
               </button>
             )}
           </div>
@@ -317,15 +378,23 @@ export function StuckLadderTask({
 
   return (
     <div className="space-y-4">
-      {/* Основная задача */}
-      <div className="card space-y-3.5" data-task-id={spec.id}>
-        <div className="text-xs font-semibold" style={{ color: 'var(--ac)' }}>
-          {spec.title}
-        </div>
-        <p className="m-0 text-[15.5px] leading-relaxed">{spec.condition}</p>
-
+      {/* Основная задача — условие и искомая величина НИКОГДА не исчезают при открытии лесенки! */}
+      <div className="card space-y-4" data-task-id={spec.id}>
         <div className="space-y-2">
-          <label className="block text-xs font-medium lab-muted" htmlFor={`ladder-main-${spec.id}`}>
+          <div className="text-xs font-semibold" style={{ color: 'var(--ac)' }}>
+            {spec.title}
+          </div>
+          <p className="m-0 text-[15.5px] sm:text-base leading-relaxed" data-task-condition="true">
+            {spec.condition}
+          </p>
+          <div className="text-xs font-medium lab-muted">
+            Найти: <strong style={{ color: 'var(--tx)' }}>{spec.askLabel} ({spec.unit})</strong>
+          </div>
+        </div>
+
+        {/* Основное поле ответа (остаётся доступным, пока задача не решена) */}
+        <div className="space-y-2">
+          <label className="sr-only" htmlFor={`ladder-main-${spec.id}`}>
             {spec.askLabel} ({spec.unit})
           </label>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -383,82 +452,82 @@ export function StuckLadderTask({
             </button>
           </div>
         )}
-      </div>
 
-      {/* 3-шаговая лесенка (раскрывается строго по одному шагу!) */}
-      {ladderOpen && mainStatus !== 'solved' && (
-        <div className="card space-y-4 kinetic-beat">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-sm font-semibold">3-шаговая лесенка</div>
-            <span className="text-xs lab-muted num">
-              Шаг {Math.min(3, ladderDone.filter(Boolean).length + 1)} из 3
-            </span>
-          </div>
+        {/* 3-шаговая лесенка прямо внутри той же карточки под условием задачи! */}
+        {ladderOpen && mainStatus !== 'solved' && (
+          <div className="pt-4 border-t border-[var(--bd)] space-y-3.5 kinetic-beat" data-ladder-panel="true">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-semibold">Разбор по шагам (условие — прямо выше)</div>
+              <span className="text-xs lab-muted num">
+                Шаг {Math.min(3, ladderDone.filter(Boolean).length + 1)} из 3
+              </span>
+            </div>
 
-          <div className="space-y-3">
-            {spec.ladder.map((step, idx) => {
-              const unlocked = idx === 0 || ladderDone[idx - 1];
-              if (!unlocked) return null;
-              const isDone = ladderDone[idx];
-              const isCurrent = idx === ladderStepIdx && !isDone;
-              return (
-                <div
-                  key={idx}
-                  className={isDone ? 'card-tint-ct space-y-1.5' : 'card-subtle space-y-2.5'}
-                >
-                  <div className="text-sm font-medium">
-                    <span className="num font-bold mr-1.5" style={{ color: isDone ? 'var(--ct)' : 'var(--ac)' }}>
-                      {idx + 1}.
-                    </span>
-                    {step.prompt}
+            <div className="space-y-3">
+              {spec.ladder.map((step, idx) => {
+                const unlocked = idx === 0 || ladderDone[idx - 1];
+                if (!unlocked) return null;
+                const isDone = ladderDone[idx];
+                const isCurrent = idx === ladderStepIdx && !isDone;
+                return (
+                  <div
+                    key={idx}
+                    className={isDone ? 'card-tint-ct space-y-1.5' : 'card-subtle space-y-2.5'}
+                  >
+                    <div className="text-sm font-medium">
+                      <span className="num font-bold mr-1.5" style={{ color: isDone ? 'var(--ct)' : 'var(--ac)' }}>
+                        {idx + 1}.
+                      </span>
+                      {step.prompt}
+                    </div>
+                    {step.formulaHintTex && (
+                      <div className="katex-display-wrap text-sm sm:text-base">
+                        <ChemFormula tex={step.formulaHintTex} />
+                      </div>
+                    )}
+                    {isDone ? (
+                      <div className="text-xs font-semibold" style={{ color: 'var(--ct)' }}>
+                        ✓ {step.successNote}
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          className="chem-input flex-1"
+                          value={ladderInputs[idx]}
+                          onFocus={() => maybeOpenMobileDock({ kind: 'ladder', idx })}
+                          onChange={(e) => {
+                            const next: [string, string, string] = [...ladderInputs] as [string, string, string];
+                            next[idx] = e.target.value;
+                            setLadderInputs(next);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleLadderCheck(idx);
+                          }}
+                          placeholder={step.placeholder}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary shrink-0"
+                          onClick={() => handleLadderCheck(idx)}
+                        >
+                          Проверить шаг {idx + 1}
+                        </button>
+                      </div>
+                    )}
+                    {isCurrent && ladderFeedback && (
+                      <div className="text-xs" style={{ color: 'var(--bad)' }}>
+                        {ladderFeedback}
+                      </div>
+                    )}
                   </div>
-                  {step.formulaHintTex && (
-                    <div className="katex-display-wrap text-sm">
-                      <ChemFormula tex={step.formulaHintTex} />
-                    </div>
-                  )}
-                  {isDone ? (
-                    <div className="text-xs font-semibold" style={{ color: 'var(--ct)' }}>
-                      ✓ {step.successNote}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        className="chem-input flex-1"
-                        value={ladderInputs[idx]}
-                        onFocus={() => maybeOpenMobileDock({ kind: 'ladder', idx })}
-                        onChange={(e) => {
-                          const next: [string, string, string] = [...ladderInputs] as [string, string, string];
-                          next[idx] = e.target.value;
-                          setLadderInputs(next);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleLadderCheck(idx);
-                        }}
-                        placeholder={step.placeholder}
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-primary shrink-0"
-                        onClick={() => handleLadderCheck(idx)}
-                      >
-                        Проверить шаг {idx + 1}
-                      </button>
-                    </div>
-                  )}
-                  {isCurrent && ladderFeedback && (
-                    <div className="text-xs" style={{ color: 'var(--bad)' }}>
-                      {ladderFeedback}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Изоморфная задача-близнец для честного самостоятельного закрытия */}
       {allLadderDone && mainStatus !== 'solved' && (
