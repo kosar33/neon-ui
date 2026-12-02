@@ -16,6 +16,7 @@ import { Day1TunnelScript } from './views/Day1TunnelScript';
 import { Day2TunnelScript } from './views/Day2TunnelScript';
 import { Day34TunnelScript } from './views/Day34TunnelScript';
 import { ExamView, type ExamMode } from './views/Exam';
+import { PrintTicketsView } from './views/PrintTickets';
 import { Onboarding } from './views/Onboarding';
 import { ReferenceView } from './views/Reference';
 import { StudySessionView } from './views/StudySession';
@@ -24,7 +25,7 @@ import { TopicView } from './views/Topic';
 import { TrainerView, type TrainerMode } from './views/Trainer';
 import { TunnelEntryView } from './views/TunnelEntry';
 
-export type TabId = 'today' | 'topic' | 'trainer' | 'exam' | 'reference' | 'archive';
+export type TabId = 'today' | 'topic' | 'trainer' | 'exam' | 'reference' | 'archive' | 'print';
 
 export interface NavOpts {
   topicId?: string | null;
@@ -51,6 +52,7 @@ function parseHash(): { tab: TabId; topicId?: string; sessionTopicId?: string } 
   try {
     const raw = window.location.hash.replace(/^#\/?/, '');
     if (!raw) return { tab: 'today' };
+    if (raw === 'print') return { tab: 'print' as TabId };
     const [head, param] = raw.split('/');
     if (head === 'session' && param) {
       return { tab: 'today', sessionTopicId: param };
@@ -172,6 +174,11 @@ export default function App() {
         />
       </FocusOverlayProvider>
     );
+  }
+
+  // Печатная версия открывается всегда (в т.ч. в туннельном режиме), без навигации.
+  if (tab === 'print') {
+    return <PrintTicketsView />;
   }
 
   // По умолчанию: Интеллектуальный «Туннель возможностей» (спрятан 6-вкладочный комбайн)

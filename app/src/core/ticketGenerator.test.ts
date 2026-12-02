@@ -66,6 +66,18 @@ describe('ticketGenerator: баланс билета', () => {
     }
     const ext = buildTicket(POOL, 'extended45', mulberry32(7));
     expect(ext.scope).toBe('extended45');
+    // extended45 включает базовые (core32) и расширенные вопросы.
+    const extPool: TicketItem[] = [
+      mk({ id: 'b1', block: 'Т1', kind: 'question', scope: 'core32' }),
+      mk({ id: 'b2', block: 'Т4', kind: 'question', scope: 'core32' }),
+      mk({ id: 'e1', block: 'EXT', kind: 'question', scope: 'extended45' }),
+      mk({ id: 'p1', block: 'Т6', kind: 'problem' }),
+    ];
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 50; seed++) {
+      buildTicket(extPool, 'extended45', mulberry32(seed)).items.forEach((i) => seen.add(i.id));
+    }
+    expect(seen.has('b1') && seen.has('b2') && seen.has('e1')).toBe(true);
   });
 
   it('детерминированность: один seed → один и тот же билет', () => {

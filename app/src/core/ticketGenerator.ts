@@ -69,7 +69,10 @@ export function buildTicket(
   rng: () => number = Math.random,
   ticketId = 'T-1',
 ): Ticket {
-  const usable = pool.filter((i) => i.scope === 'both' || i.scope === scope);
+  // extended45 = core32 + extended-вопросы: базовые 1–32 входят и в расширенный экзамен.
+  const usable = pool.filter(
+    (i) => i.scope === 'both' || i.scope === scope || (scope === 'extended45' && i.scope === 'core32'),
+  );
   const questions = shuffled(usable.filter((i) => i.kind === 'question'), rng);
   const problems = shuffled(usable.filter((i) => i.kind === 'problem'), rng);
 

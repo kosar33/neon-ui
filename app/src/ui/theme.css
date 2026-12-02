@@ -1159,3 +1159,14 @@ textarea:focus-visible {
     break-inside: avoid;
   }
 }
+/* Печатная версия билетов (PrintTickets) */
+.print-ticket { break-after: page; padding: 12px 0; }
+.print-ticket h2 { margin: 0 0 8px; font-size: 16pt; }
+.print-item { margin: 6px 0; }
+.print-item-label { font-weight: 700; font-size: 11pt; }
+.print-item-prompt { font-size: 11pt; }
+.print-cheatsheet { break-after: page; }
+.print-cheatsheet ol { font-size: 10pt; columns: 2; }
+@media screen {
+  .print-ticket { border: 1px solid var(--bd, #ccc); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+}
