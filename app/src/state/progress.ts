@@ -1,5 +1,6 @@
 /** Прогресс ученика: FSRS-6 состояния, суточные якоря FIRe, BKT-модели,
- *  закрытые вопросы (1..45), личный архив пойманных ловушек, экспорт/импорт JSON. */
+ *  закрытые вопросы (1..45), личный архив пойманных ловушек, идемпотентный замок оценок
+ *  и список открытых инструментов Туннеля. */
 import type { FSRS6State } from '../core/fsrs6';
 import type { BKTState, DayAnchor } from '../core/fire';
 import type { ExamScope } from '../core/curriculum';
@@ -27,6 +28,14 @@ export interface MockExamRecord {
   problemCorrect: boolean;
 }
 
+export interface SessionReviewRecord {
+  day: number;
+  nodeId: string;
+  grade: number;
+  intervalDays: number;
+  ts: number;
+}
+
 export interface Progress {
   /** Текущий день 46-дневного маршрута (1..46). */
   day: number;
@@ -52,6 +61,10 @@ export interface Progress {
   attemptCount: number;
   /** История пробных билетов. */
   mockHistory: MockExamRecord[];
+  /** Идемпотентный замок оценок FSRS-6 (ключ "${day}:${nodeId}") — строго 1 раз за сессию дня. */
+  reviewedByDay: Record<string, SessionReviewRecord>;
+  /** Инструменты, открытые учеником по мере прохождения Туннеля. */
+  unlockedTools: string[];
 }
 
 export const INITIAL_PROGRESS: Progress = {
@@ -68,6 +81,8 @@ export const INITIAL_PROGRESS: Progress = {
   peekingCount: 0,
   attemptCount: 0,
   mockHistory: [],
+  reviewedByDay: {},
+  unlockedTools: [],
 };
 
 function isValidFsrsState(v: unknown): v is FSRS6State {
@@ -111,6 +126,23 @@ function sanitizeProgress(raw: unknown): Progress {
   const peekingCount = typeof o.peekingCount === 'number' && o.peekingCount >= 0 ? o.peekingCount : 0;
   const attemptCount = typeof o.attemptCount === 'number' && o.attemptCount >= 0 ? o.attemptCount : 0;
   const mockHistory = Array.isArray(o.mockHistory) ? o.mockHistory : [];
+  const reviewedByDay: Record<string, SessionReviewRecord> = {};
+  if (o.reviewedByDay && typeof o.reviewedByDay === 'object') {
+    for (const [k, v] of Object.entries(o.reviewedByDay)) {
+      if (v && typeof v === 'object' && typeof v.intervalDays === 'number' && typeof v.grade === 'number') {
+        reviewedByDay[k] = {
+          day: typeof v.day === 'number' ? v.day : day,
+          nodeId: typeof v.nodeId === 'string' ? v.nodeId : '',
+          grade: v.grade,
+          intervalDays: v.intervalDays,
+          ts: typeof v.ts === 'number' ? v.ts : Date.now(),
+        };
+      }
+    }
+  }
+  const unlockedTools = Array.isArray(o.unlockedTools)
+    ? [...new Set(o.unlockedTools.filter((x): x is string => typeof x === 'string'))]
+    : [];
 
   return {
     day,
@@ -126,6 +158,8 @@ function sanitizeProgress(raw: unknown): Progress {
     peekingCount,
     attemptCount,
     mockHistory,
+    reviewedByDay,
+    unlockedTools,
   };
 }
 
@@ -176,6 +210,13 @@ export const progressActions = {
     }));
   },
 
+  unlockTool(toolId: string) {
+    progressStore.set((p) => {
+      if (p.unlockedTools.includes(toolId)) return p;
+      return { ...p, unlockedTools: [...p.unlockedTools, toolId] };
+    });
+  },
+
   logTrap(entry: Omit<TrapRecord, 'id' | 'ts'>) {
     progressStore.set((p) => {
       const id = `${entry.code}:${entry.taskId}:${Date.now()}`;
@@ -188,6 +229,13 @@ export const progressActions = {
     progressStore.set((p) => ({
       ...p,
       traps: p.traps.map((t) => (t.id === trapId ? { ...t, resolved: true } : t)),
+    }));
+  },
+
+  unresolveTrap(trapId: string) {
+    progressStore.set((p) => ({
+      ...p,
+      traps: p.traps.map((t) => (t.id === trapId ? { ...t, resolved: false } : t)),
     }));
   },
 
@@ -208,15 +256,27 @@ export const progressActions = {
     fire: Record<string, DayAnchor>;
     bkt: Record<string, BKTState>;
     xpGain?: number;
+    reviewKey?: string;
+    reviewRecord?: SessionReviewRecord;
   }) {
-    progressStore.set((p) => ({
-      ...p,
-      fsrs: patch.fsrs,
-      fire: patch.fire,
-      bkt: patch.bkt,
-      xpToday: (p.xpDay === p.day ? p.xpToday : 0) + (patch.xpGain ?? 0),
-      xpDay: p.day,
-    }));
+    progressStore.set((p) => {
+      if (patch.reviewKey && p.reviewedByDay[patch.reviewKey]) {
+        return p;
+      }
+      const nextReviewedByDay =
+        patch.reviewKey && patch.reviewRecord
+          ? { ...p.reviewedByDay, [patch.reviewKey]: patch.reviewRecord }
+          : p.reviewedByDay;
+      return {
+        ...p,
+        fsrs: patch.fsrs,
+        fire: patch.fire,
+        bkt: patch.bkt,
+        reviewedByDay: nextReviewedByDay,
+        xpToday: (p.xpDay === p.day ? p.xpToday : 0) + (patch.xpGain ?? 0),
+        xpDay: p.day,
+      };
+    });
   },
 
   recordMock(rec: Omit<MockExamRecord, 'id' | 'ts'>) {
@@ -243,6 +303,10 @@ export const progressActions = {
     } catch {
       return { ok: false, error: 'Не удалось разобрать JSON. Проверьте целостность файла резервной копии.' };
     }
+  },
+
+  restoreSnapshot(snapshot: Progress) {
+    progressStore.set(sanitizeProgress(snapshot));
   },
 
   resetAll() {

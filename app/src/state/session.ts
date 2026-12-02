@@ -39,7 +39,8 @@ import type { TicketItem } from '../core/ticketGenerator';
 import { EXAM_QUESTIONS_45, WEEK1_PROBLEMS } from '../data/pimuExamBank';
 import { EXTRA_THEORY_SKELETONS, PHOTO_TASKS_33 } from '../data/pimuExtraBank';
 import type { BudgetXP } from './settings';
-import type { Progress } from './progress';
+import type { Progress, SessionReviewRecord } from './progress';
+import { getDefaultExamDate, getExamCountdown } from './examCountdown';
 
 export interface ParsedLabInput {
   value: number;
@@ -447,7 +448,7 @@ export function todayQueue(
       kind: 'new_topic',
       nodeId: t.id,
       title: t.title,
-      subtitle: `Блок ${t.block} · экзаменационные вопросы №${t.examQuestions.join(', ')}.`,
+      subtitle: `Блок ${t.block} · ${t.examQuestions.length === 1 ? 'экзаменационный вопрос' : 'экзаменационные вопросы'} №${t.examQuestions.join(', ')}.`,
       xp: 25,
       questionIds: t.examQuestions,
       reason: `План Дня ${day} из 46`,
@@ -523,9 +524,13 @@ export interface ReviewOutcome {
   creditedPrereqs: string[];
   penalty: LapsePenalty;
   fatigueGuard: boolean;
+  reviewKey: string;
+  reviewRecord: SessionReviewRecord;
+  alreadyRecorded: boolean;
 }
 
-/** Полный цикл повторения узла: FSRS-6 + FIRe credit/lapse + conditionalIntervalCap + BKT. */
+/** Полный цикл повторения узла: строго идемпотентный в рамках (день, узел),
+ *  при первом закрытии вызывает только initState(grade) без накрутки nextState. */
 export function reviewNode(
   scope: ExamScope,
   nodeId: string,
@@ -534,9 +539,28 @@ export function reviewNode(
   tSolveSec = 45,
   tNormSec = 60,
 ): ReviewOutcome {
+  const reviewKey = `${progress.day}:${nodeId}`;
+  const existingRecord = progress.reviewedByDay?.[reviewKey];
+  if (existingRecord) {
+    return {
+      nodeId,
+      nextFsrs: progress.fsrs,
+      nextFire: progress.fire,
+      nextBkt: progress.bkt,
+      predictedIntervalDays: existingRecord.intervalDays,
+      creditedPrereqs: [],
+      penalty: { softRepair: [], hardBlocked: [] },
+      fatigueGuard: isFatigueGuardActive(progress),
+      reviewKey,
+      reviewRecord: existingRecord,
+      alreadyRecorded: true,
+    };
+  }
+
   const dayIdx = StudyDayIndex(progress.day);
   const w = DEFAULT_FSRS6_WEIGHTS;
   const prevFsrs = progress.fsrs[nodeId];
+  const isFirstClose = !prevFsrs;
 
   const updatedState: FSRS6State = prevFsrs
     ? nextState(prevFsrs, grade, dayIdx, w)
@@ -600,11 +624,27 @@ export function reviewNode(
 
   // Ограничение интервала до экзамена (День 46)
   const daysLeft = Math.max(1, 46 - progress.day);
-  const rawInterval = predictInterval(updatedState.S);
-  const rAtExam = retrievability(daysLeft, updatedState.S, w);
-  const predictedIntervalDays = conditionalIntervalCap(rawInterval, rAtExam, daysLeft);
+  let predictedIntervalDays: number;
+  if (isFirstClose) {
+    // При первом закрытии узла — честный стартовый интервал из initState(grade): Легко ≈ 8 дн., Хорошо ≈ 2 дн.
+    predictedIntervalDays = Math.min(daysLeft, Math.max(1, Math.round(updatedState.S)));
+  } else {
+    const rawInterval = predictInterval(updatedState.S);
+    const rAtExam = retrievability(daysLeft, updatedState.S, w);
+    predictedIntervalDays = Math.min(
+      daysLeft,
+      Math.max(1, Math.round(conditionalIntervalCap(rawInterval, rAtExam, daysLeft))),
+    );
+  }
 
   const fatigueGuard = isFatigueGuardActive({ ...progress, bkt: nextBkt });
+  const reviewRecord: SessionReviewRecord = {
+    day: progress.day,
+    nodeId,
+    grade,
+    intervalDays: predictedIntervalDays,
+    ts: Date.now(),
+  };
 
   return {
     nodeId,
@@ -615,7 +655,97 @@ export function reviewNode(
     creditedPrereqs,
     penalty,
     fatigueGuard,
+    reviewKey,
+    reviewRecord,
+    alreadyRecorded: false,
   };
+}
+
+/** Можно ли ставить «Хорошо / Легко» — блокируем, если в сессии были задачи и все пропущены пустыми. */
+export function canRateEasyOrGood(solvedCount: number, totalRequired: number): boolean {
+  if (totalRequired <= 0) return true;
+  return solvedCount > 0;
+}
+
+/** Приветствие по часу суток (0..23). */
+export function getTimeGreeting(hour = new Date().getHours()): string {
+  const h = ((Math.floor(hour) % 24) + 24) % 24;
+  if (h >= 5 && h < 12) return 'Доброе утро';
+  if (h >= 12 && h < 18) return 'Добрый день';
+  if (h >= 18 && h < 23) return 'Добрый вечер';
+  return 'Доброй ночи';
+}
+
+export interface ContextualBrief {
+  greeting: string;
+  headline: string;
+  detail: string;
+  compressed: boolean;
+}
+
+/** Контекстное приветствие для экрана входа в Туннель возможностей с реальным счётчиком до экзамена. */
+export function buildContextualBrief(
+  progress: Progress,
+  scope: ExamScope,
+  hour = new Date().getHours(),
+  examDateIso = getDefaultExamDate(),
+  now: Date = new Date(),
+): ContextualBrief {
+  const greeting = getTimeGreeting(hour);
+  const countdown = getExamCountdown(examDateIso, now);
+  const fatigued = isFatigueGuardActive(progress);
+  const openTrap = progress.traps.find((t) => !t.resolved);
+
+  if (fatigued) {
+    return {
+      greeting,
+      headline: `${greeting}. Темп сегодня плотный — сжал план вдвое.`,
+      detail: `${countdown.headline} (${countdown.dateShortRu}). Сделаем короткое закрепление без перегруза, чтобы сохранить ясную голову.`,
+      compressed: true,
+    };
+  }
+
+  if (openTrap && progress.day > 1) {
+    return {
+      greeting,
+      headline: `${greeting}. С возвращением — начнём с 4-минутной разминки на прошлую ловушку.`,
+      detail: `${countdown.headline}. Ранее попалась ошибка: «${openTrap.hint}». Освежим её и спокойно пойдём дальше по Дню ${progress.day}.`,
+      compressed: false,
+    };
+  }
+
+  const curr = buildCurriculum(scope);
+  const todayTopic = nodesForScope(curr, scope).find(
+    (n) => n.kind === 'topic' && progress.day >= n.dayStart && progress.day <= n.dayEnd,
+  );
+  return {
+    greeting,
+    headline: `${greeting}. ${countdown.headline}.`,
+    detail: todayTopic
+      ? `Сегодня в фокусе: ${todayTopic.title}. Идём шаг за шагом, без лишнего шума.`
+      : `Спокойное повторение и закрепление ключевых формул по плану Дня ${progress.day}.`,
+    compressed: false,
+  };
+}
+
+/** Округление «сырых» JS-дробей (≥ 5 знаков после точки/запятой, например 1.1011419249592171) до 3–4 значащих цифр. */
+export function formatTraceNumber(raw: string): string {
+  return raw.replace(/\d+(?:[.,]|\{,\})\d{5,}(?:e[+-]?\d+)?/gi, (match) => {
+    const hasTexComma = match.includes('{,}');
+    const hasComma = match.includes(',');
+    const normalized = match.replace('{,}', '.').replace(',', '.');
+    const num = Number(normalized);
+    if (!Number.isFinite(num)) return match;
+    if (Math.abs(num) >= 1e6 || (Math.abs(num) > 0 && Math.abs(num) < 1e-3)) {
+      const exp = num.toExponential(3);
+      return hasTexComma ? exp.replace('.', '{,}') : hasComma ? exp.replace('.', ',') : exp;
+    }
+    const rounded = Number(num.toPrecision(4));
+    const str = String(rounded);
+    if (hasTexComma) return str.replace('.', '{,}');
+    if (hasComma) return str.replace('.', ',');
+    return str.replace('.', ',');
+  });
 }
 
 /** Действие «Уже знаю» (skipKnownAction из core/fire.ts). */

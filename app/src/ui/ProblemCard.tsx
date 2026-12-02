@@ -40,7 +40,7 @@ export function ProblemCard({
   const [selectedChoice, setSelectedChoice] = useState<string>('');
   const [attempted, setAttempted] = useState(false);
   const [result, setResult] = useState<GradeResult | null>(null);
-  const [showWorked, setShowWorked] = useState(false);
+  const [revealedSteps, setRevealedSteps] = useState(0);
   const [showPaper, setShowPaper] = useState(false);
   const startRef = useRef<number>(Date.now());
 
@@ -97,19 +97,20 @@ export function ProblemCard({
     }
   };
 
-  const handleRevealWorked = () => {
-    setShowWorked((v) => !v);
-    if (!attempted && !showWorked) {
+  const maxPreAttemptSteps =
+    fading === 'partial' && spec.workedSteps.length > 1
+      ? spec.workedSteps.length - 1
+      : spec.workedSteps.length;
+  const maxStepsNow = attempted ? spec.workedSteps.length : maxPreAttemptSteps;
+
+  const handleNextHintStep = () => {
+    if (revealedSteps === 0 && !attempted) {
       progressActions.recordTelemetry({ peeked: true });
     }
+    setRevealedSteps((prev) => (prev >= maxStepsNow ? 0 : prev + 1));
   };
 
-  const visibleSteps =
-    attempted || fading === 'full'
-      ? spec.workedSteps
-      : fading === 'partial'
-        ? spec.workedSteps.slice(0, Math.max(1, spec.workedSteps.length - 1))
-        : spec.workedSteps;
+  const visibleSteps = spec.workedSteps.slice(0, Math.min(revealedSteps, maxStepsNow));
 
   return (
     <article className="card space-y-3.5" data-task-id={spec.id}>
@@ -203,17 +204,15 @@ export function ProblemCard({
         </div>
       )}
 
-      {/* Управляемые подсказки (BKT Example Fading) — скрыты в слепом режиме до попытки */}
-      {(!blindMode || attempted) && (
+      {/* Пошаговая лесенка подсказок (1 шаг за клик, без слива всего решения) */}
+      {(!blindMode || attempted) && spec.workedSteps.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button type="button" className="btn btn-sm" onClick={handleRevealWorked}>
-            {showWorked
-              ? 'Скрыть шаги'
-              : fading === 'minimal' && !attempted
-                ? 'Напомнить алгоритм'
-                : fading === 'partial' && !attempted
-                  ? 'Подсказка (без финального шага)'
-                  : 'Показать пошаговый разбор'}
+          <button type="button" className="btn btn-sm" onClick={handleNextHintStep}>
+            {revealedSteps === 0
+              ? 'Застрял — подскажи первый шаг'
+              : revealedSteps < maxStepsNow
+                ? `Показать шаг ${revealedSteps + 1} из ${maxStepsNow}`
+                : 'Скрыть подсказки'}
           </button>
           {attempted && (
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowPaper((v) => !v)}>
@@ -223,7 +222,7 @@ export function ProblemCard({
         </div>
       )}
 
-      {showWorked && (!blindMode || attempted) && (
+      {visibleSteps.length > 0 && (!blindMode || attempted) && (
         <div className="space-y-2 pt-1">
           {visibleSteps.map((st, idx) => (
             <div key={idx} className="card-subtle space-y-1">
@@ -234,7 +233,7 @@ export function ProblemCard({
               <div className="text-sm lab-muted">{st.detail}</div>
             </div>
           ))}
-          {!attempted && fading === 'partial' && spec.workedSteps.length > 1 && (
+          {!attempted && revealedSteps >= maxStepsNow && fading === 'partial' && spec.workedSteps.length > 1 && (
             <div className="text-xs lab-muted">
               Финальный шаг скрыт — доведи расчёт до числа самостоятельно.
             </div>

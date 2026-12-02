@@ -1,0 +1,13 @@
+{
+  "name": "himiya-bez-zubryozhki-pimu",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "(test -d app/node_modules || npm --prefix app install --no-audit --no-fund) && npm --prefix app run dev -- --port 3000 --host 0.0.0.0",
+    "build": "(test -d app/node_modules || npm --prefix app install --no-audit --no-fund) && npm --prefix app run build",
+    "lint": "(test -d app/node_modules || npm --prefix app install --no-audit --no-fund) && ./app/node_modules/.bin/tsc -p app/tsconfig.app.json --noEmit",
+    "test": "(test -d app/node_modules || npm --prefix app install --no-audit --no-fund) && npm --prefix app test",
+    "start": "(test -d app/node_modules || npm --prefix app install --no-audit --no-fund) && npm --prefix app run preview -- --port 3000 --host 0.0.0.0"
+  }
+}

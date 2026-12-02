@@ -101,6 +101,7 @@ export function RedoxBuilder() {
   ]);
   const [quenchLog, setQuenchLog] = useState<string[]>([]);
   const [showMolecular, setShowMolecular] = useState(false);
+  const [checkedAttempt, setCheckedAttempt] = useState(false);
 
   const selectReaction = (r: Reaction) => {
     setSelectedId(r.id);
@@ -108,6 +109,7 @@ export function RedoxBuilder() {
     setStates([makeSeedState(r, 0), makeSeedState(r, 1)]);
     setQuenchLog([]);
     setShowMolecular(false);
+    setCheckedAttempt(false);
   };
 
   const cur = states[halfIdx];
@@ -273,7 +275,9 @@ export function RedoxBuilder() {
           tex={`${reaction.molecular.left.map((t) => speciesToTex(t.s)).join(' + ')} \\to ${reaction.molecular.right.map((t) => speciesToTex(t.s)).join(' + ')}`}
           display
         />
-        {reaction.note && <div className="text-xs lab-muted">{reaction.note}</div>}
+        {(checkedAttempt || bothReady) && reaction.note && (
+          <div className="text-xs lab-muted">{reaction.note}</div>
+        )}
       </div>
 
       {/* Переключатель полуреакций */}
@@ -292,17 +296,28 @@ export function RedoxBuilder() {
               Погасить H⁺ ионами OH⁻
             </button>
           )}
-          <button type="button" className="btn btn-sm btn-ghost" onClick={applyReferenceHalf}>
-            Подставить эталон полуреакции
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => setCheckedAttempt(true)}
+          >
+            Проверить полуреакцию
           </button>
+          {checkedAttempt && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={applyReferenceHalf}>
+              Подставить эталон полуреакции
+            </button>
+          )}
         </div>
       </div>
 
       {/* Текущая формула полуреакции + весы */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto] md:items-center">
-        <div className="card-subtle space-y-2">
+        <div className="card-subtle space-y-2 min-w-0">
           <div className="text-xs lab-muted">Собираемая полуреакция:</div>
-          <ChemFormula tex={`${termsToTex(curTerms.left, cur.eLeft)} \\to ${termsToTex(curTerms.right)}`} display />
+          <div className="katex-display-wrap">
+            <ChemFormula tex={`${termsToTex(curTerms.left, cur.eLeft)} \\to ${termsToTex(curTerms.right)}`} display />
+          </div>
           <div className="flex flex-wrap gap-3 text-xs">
             <span style={{ color: curRep.atomsOk ? 'var(--ct)' : 'var(--co)' }}>
               Атомы: {curRep.atomsOk ? 'сходятся ✓' : curRep.rows.filter((r) => r.l !== r.r).map((r) => `${r.el} (${r.l}≠${r.r})`).join(', ')}
@@ -321,39 +336,43 @@ export function RedoxBuilder() {
         <BalanceBeamSVG chargeL={curRep.chargeL} chargeR={curRep.chargeR} atomsOk={curRep.atomsOk} />
       </div>
 
-      {/* Панель редактирования частиц и электронов */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Панель редактирования частиц и электронов — просторная 2-строчная карточка без наезда на кнопки */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {visibleKeys.map((k) => {
           const sp = speciesFromKey(k);
           const cnt = cur.counts[k] ?? { l: 0, r: 0 };
           return (
-            <div key={k} className="card-subtle flex items-center justify-between gap-2 py-2.5">
-              <div className="font-semibold">
+            <div key={k} className="card-subtle flex flex-col gap-2 py-2.5 min-w-0">
+              <div className="font-semibold text-sm">
                 <ChemFormula tex={speciesToTex(sp)} />
               </div>
-              <div className="flex items-center gap-2 text-xs">
-                <span className="lab-muted">Л:</span>
-                <button type="button" className="btn btn-sm px-2" onClick={() => nudgeSpecies(k, 'l', -1)} aria-label={`Уменьшить ${sp.f} слева`}>−</button>
-                <span className="num w-5 text-center font-bold">{cnt.l}</span>
-                <button type="button" className="btn btn-sm px-2" onClick={() => nudgeSpecies(k, 'l', 1)} aria-label={`Увеличить ${sp.f} слева`}>+</button>
-                <span className="lab-muted ml-1">П:</span>
-                <button type="button" className="btn btn-sm px-2" onClick={() => nudgeSpecies(k, 'r', -1)} aria-label={`Уменьшить ${sp.f} справа`}>−</button>
-                <span className="num w-5 text-center font-bold">{cnt.r}</span>
-                <button type="button" className="btn btn-sm px-2" onClick={() => nudgeSpecies(k, 'r', 1)} aria-label={`Увеличить ${sp.f} справа`}>+</button>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="lab-muted">Слева:</span>
+                  <button type="button" className="btn btn-sm px-2.5 min-w-[34px]" onClick={() => nudgeSpecies(k, 'l', -1)} aria-label={`Уменьшить ${sp.f} слева`}>−</button>
+                  <span className="num w-5 text-center font-bold">{cnt.l}</span>
+                  <button type="button" className="btn btn-sm px-2.5 min-w-[34px]" onClick={() => nudgeSpecies(k, 'l', 1)} aria-label={`Увеличить ${sp.f} слева`}>+</button>
+                </div>
+                <div className="inline-flex items-center gap-1.5">
+                  <span className="lab-muted">Справа:</span>
+                  <button type="button" className="btn btn-sm px-2.5 min-w-[34px]" onClick={() => nudgeSpecies(k, 'r', -1)} aria-label={`Уменьшить ${sp.f} справа`}>−</button>
+                  <span className="num w-5 text-center font-bold">{cnt.r}</span>
+                  <button type="button" className="btn btn-sm px-2.5 min-w-[34px]" onClick={() => nudgeSpecies(k, 'r', 1)} aria-label={`Увеличить ${sp.f} справа`}>+</button>
+                </div>
               </div>
             </div>
           );
         })}
 
         {/* Электроны */}
-        <div className="card-tint-ac flex items-center justify-between gap-2 py-2.5">
+        <div className="card-tint-ac flex flex-col gap-2 py-2.5 min-w-0">
           <div className="text-sm font-semibold">
             <ChemFormula tex="e^{-}" /> (слева)
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" className="btn btn-sm px-2.5" onClick={() => nudgeE(-1)} aria-label="Отдать электрон">−</button>
+            <button type="button" className="btn btn-sm px-3" onClick={() => nudgeE(-1)} aria-label="Отдать электрон">−</button>
             <span className="num w-10 text-center font-bold">{signed(cur.eLeft)}</span>
-            <button type="button" className="btn btn-sm px-2.5" onClick={() => nudgeE(1)} aria-label="Принять электрон">+</button>
+            <button type="button" className="btn btn-sm px-3" onClick={() => nudgeE(1)} aria-label="Принять электрон">+</button>
           </div>
         </div>
       </div>

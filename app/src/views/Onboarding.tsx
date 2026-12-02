@@ -1,88 +1,83 @@
-/** Лаконичный 1-экранный онбординг перед стартом 46-дневного маршрута ПИМУ. */
+/** Спокойный 1-экранный онбординг на тёплом пергаменте (#dfdbd0):
+ *  3 понятных выбора без карточек-в-карточках и одна главная кнопка старта. */
 import { settingsActions, settingsStore, type BudgetXP } from '../state/settings';
 import { useStore } from '../state/store';
 import { ThemeToggle } from '../ui/ThemeToggle';
-import { ChemFormula } from '../ui/ChemFormula';
 
 export function Onboarding() {
   const settings = useStore(settingsStore);
 
   return (
     <div className="min-h-[100svh] flex items-center justify-center p-4 sm:p-8">
-      <div className="w-full max-w-2xl card space-y-6">
+      <div className="w-full max-w-xl card-hero space-y-6">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--ac)' }}>
+            <div className="text-xs font-semibold" style={{ color: 'var(--ac)' }}>
               ПИМУ · Общая химия · 46 дней
             </div>
             <h1 className="lab-h1">Химия без зубрёжки</h1>
             <p className="m-0 text-sm lab-muted">
-              Интерактивные лаборатории, пошаговые задачи без спойлеров, слепые контроли и интервальное повторение к экзамену.
+              Пошаговые занятия, живые модели вместо формул впустую, проверка задач без спойлеров и умные повторения FSRS-6.
             </p>
           </div>
-          <ThemeToggle />
+          <ThemeToggle compact />
         </div>
 
-        <div className="card-subtle flex flex-wrap items-center justify-between gap-3 text-sm">
-          <ChemFormula tex="\Delta G^{\circ} = \Delta H^{\circ} - T\Delta S^{\circ} = -RT\ln K = -nFE^{\circ}" />
-          <span className="text-xs lab-muted">100% офлайн · точные решатели</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* Объём программы */}
-          <div className="card-subtle space-y-2.5">
-            <div className="text-sm font-semibold">Объём программы</div>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                className="btn justify-between text-left"
-                data-active={settings.scope === 'core32'}
-                onClick={() => settingsActions.setScope('core32')}
-              >
-                <span>База · 32 вопроса</span>
-                <span className="text-xs lab-muted">Темы 1–12</span>
-              </button>
-              <button
-                type="button"
-                className="btn justify-between text-left"
-                data-active={settings.scope === 'extended45'}
-                onClick={() => settingsActions.setScope('extended45')}
-              >
-                <span>Полная · 45 вопросов</span>
-                <span className="text-xs lab-muted">+ комплексы и биоэлементы</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Дневной ритм */}
-          <div className="card-subtle space-y-2.5">
-            <div className="text-sm font-semibold">Дневной бюджет времени</div>
-            <div className="grid grid-cols-3 gap-2">
-              {([30, 45, 60] as BudgetXP[]).map((xp) => (
-                <button
-                  key={xp}
-                  type="button"
-                  className="btn flex-col py-2.5"
-                  data-active={settings.budgetXP === xp}
-                  onClick={() => settingsActions.setBudget(xp)}
-                >
-                  <span className="num text-base font-bold">{xp}</span>
-                  <span className="text-[11px] lab-muted">мин / XP</span>
-                </button>
-              ))}
-            </div>
-            <p className="m-0 text-xs lab-muted">
-              Рекомендуемый темп — 45 мин/день: разминка по FSRS-6 + 1 тема или слепой контроль.
-            </p>
+        {/* 1. Объём программы */}
+        <div className="space-y-2 pt-3 border-t border-[var(--bd)]">
+          <div className="text-sm font-semibold">1. Программа экзамена</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              className="btn flex-col items-start gap-0.5 py-3 px-4 h-auto text-left"
+              data-active={settings.scope === 'core32'}
+              onClick={() => settingsActions.setScope('core32')}
+            >
+              <span className="font-semibold">База · 32 вопроса</span>
+              <span className="text-xs lab-muted font-normal">Основные темы Т1–Т12</span>
+            </button>
+            <button
+              type="button"
+              className="btn flex-col items-start gap-0.5 py-3 px-4 h-auto text-left"
+              data-active={settings.scope === 'extended45'}
+              onClick={() => settingsActions.setScope('extended45')}
+            >
+              <span className="font-semibold">Полная · 45 вопросов</span>
+              <span className="text-xs lab-muted font-normal">Т1–Т12 + комплексы и биоэлементы</span>
+            </button>
           </div>
         </div>
 
-        {/* Константы */}
-        <div className="card-subtle flex flex-wrap items-center justify-between gap-3">
+        {/* 2. Дневной темп */}
+        <div className="space-y-2 pt-3 border-t border-[var(--bd)]">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-sm font-semibold">2. Темп в день</div>
+            <span className="text-xs lab-muted">можно менять в любой момент</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {([30, 45, 60] as BudgetXP[]).map((xp) => (
+              <button
+                key={xp}
+                type="button"
+                className="btn flex-col py-2.5 h-auto"
+                data-active={settings.budgetXP === xp}
+                onClick={() => settingsActions.setBudget(xp)}
+              >
+                <span className="num text-base font-bold">{xp} мин</span>
+                <span className="text-[11px] lab-muted font-normal">
+                  {xp === 30 ? 'лёгкий' : xp === 45 ? 'оптимальный' : 'интенсив'}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 3. Стандарт констант */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--bd)]">
           <div>
-            <div className="text-sm font-semibold">Стандарт констант</div>
+            <div className="text-sm font-semibold">3. Табличные константы</div>
             <div className="text-xs lab-muted">
-              ПИМУ: 0 °C = 273 К, Ag/AgCl +0,201 В · ИЮПАК: 273,15 К, +0,197 В
+              ПИМУ: 0 °C = 273 К, Ag/AgCl +0,201 В
             </div>
           </div>
           <div className="seg-group">
@@ -92,7 +87,7 @@ export function Onboarding() {
               data-active={settings.preset === 'pimu'}
               onClick={() => settingsActions.setPreset('pimu')}
             >
-              ПИМУ (методичка)
+              ПИМУ
             </button>
             <button
               type="button"
@@ -105,16 +100,13 @@ export function Onboarding() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="text-xs lab-muted">
-            Все настройки можно изменить в любой момент в разделе «Архив и настройки».
-          </div>
+        <div className="pt-2 flex justify-end">
           <button
             type="button"
-            className="btn btn-primary px-6"
+            className="btn btn-primary btn-lg w-full sm:w-auto"
             onClick={() => settingsActions.completeOnboarding()}
           >
-            Начать 46-дневный маршрут →
+            Начать День 1 →
           </button>
         </div>
       </div>

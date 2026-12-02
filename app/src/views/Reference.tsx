@@ -142,9 +142,18 @@ export function ReferenceView({ nav }: { nav: NavApi }) {
       {sec === 'formulas' && (
         <div className="space-y-4">
           <section className="card space-y-3">
-            <h2 className="lab-h2">Физиологические константы крови (37 °C · 310,15 К)</h2>
+            <h2 className="lab-h2">Физиологические константы крови (37 °C · 310 К)</h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <Pair label="Осмолярность плазмы" value={`${PHYSIOLOGICAL_37C.osmolarityRange_mOsm_per_L[0]}–${PHYSIOLOGICAL_37C.osmolarityRange_mOsm_per_L[1]} мОсмоль/л`} tone="ct" />
+              <Pair
+                label="Осмолярность плазмы"
+                value={
+                  <span className="whitespace-nowrap">
+                    {PHYSIOLOGICAL_37C.osmolarityRange_mOsm_per_L[0]}–{PHYSIOLOGICAL_37C.osmolarityRange_mOsm_per_L[1]} мОсмоль/л
+                  </span>
+                }
+                hint="Изотония: 0,9% NaCl"
+                tone="ct"
+              />
               <Pair label="Осмотическое давление" value={`${PHYSIOLOGICAL_37C.pressureRange_kPa[0]}–${PHYSIOLOGICAL_37C.pressureRange_kPa[1]} кПа`} hint={`${PHYSIOLOGICAL_37C.pressureRange_atm[0]}–${PHYSIOLOGICAL_37C.pressureRange_atm[1]} атм`} />
               <Pair label="Буферы крови (37 °C)" value={`pK'₁ = ${PHYSIOLOGICAL_37C.pK1_HCO3} · pK'₂ = ${PHYSIOLOGICAL_37C.pK2_HPO4}`} hint={`pKw(37 °C) = ${PHYSIOLOGICAL_37C.pKw}`} />
               <Pair label="Ионная сила / AgCl" value={`I ≈ ${PHYSIOLOGICAL_37C.plasmaIonicStrength} М`} hint={`Ag/AgCl: +${SILVER_CHLORIDE_ELECTRODE.satKClReferenceV[settings.preset]} В (${settings.preset.toUpperCase()})`} />

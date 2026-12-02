@@ -3,36 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚗️</text></svg>" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#0b0b0f" />
-    <meta name="description" content="Химия без зубрёжки · ПИМУ (46 дней): интерактивные лаборатории, метод полуреакций, FSRS-6 + FIRe и экзаменационные билеты без спойлеров." />
+    <meta name="description" content="Химия без зубрёжки · ПИМУ (46 дней): пошаговые занятия, интерактивные лаборатории, метод полуреакций, FSRS-6 + FIRe и экзаменационные билеты без спойлеров." />
     <meta property="og:title" content="Химия без зубрёжки · ПИМУ (46 дней)" />
-    <meta property="og:description" content="Интерактивная платформа подготовки к экзамену по общей химии ПИМУ за 46 дней: 12 живых лабораторий, конструктор ОВР, FSRS-6 + FIRe и слепые билеты." />
+    <meta property="og:description" content="Учебная платформа подготовки к экзамену по общей химии ПИМУ за 46 дней: пошаговые уроки, 14 лабораторий, конструктор ОВР, FSRS-6 + FIRe и слепые билеты." />
     <title>Химия без зубрёжки · ПИМУ (46 дней)</title>
     <style>
-      html, body { background: #0b0b0f; color: #f2f1f6; margin: 0; }
+      html, body { background: #0b0b0f; color: #f0efe9; margin: 0; }
       .boot-fallback {
         margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-        background: #0b0b0f; color: #f2f1f6; padding: 24px;
+        background: #0b0b0f; color: #f0efe9; padding: 24px;
         font: 16px/1.6 system-ui, -apple-system, sans-serif;
       }
       .boot-fallback > div {
-        max-width: 34em; background: #16161e; border: 1px solid rgba(255,255,255,.12);
-        border-radius: 16px; padding: 24px 28px;
+        max-width: 34em; background: #16161e; border: 1px solid rgba(240,239,233,.12);
+        border-radius: 18px; padding: 24px 28px;
       }
-      .boot-fallback h1 { font-size: 20px; margin: 0 0 12px; color: #8b85ff; }
-      .boot-fallback p { margin: 0 0 10px; }
+      .boot-fallback h1 { font-size: 20px; margin: 0 0 12px; color: #2de0c3; }
+      .boot-fallback p { margin: 0 0 10px; color: rgba(240,239,233,.84); }
     </style>
   </head>
   <body>
     <div id="root">
-      <div class="boot-fallback">
-        <div>
-          <h1>Химия без зубрёжки · ПИМУ</h1>
-          <p>Если ты видишь этот экран, устройство открыло файл в режиме предпросмотра без JavaScript (так делают iPhone Quick Look и встроенные просмотрщики мессенджеров).</p>
-          <p>Сохрани файл и открой его в браузере (Chrome / Safari / Edge).</p>
+      <noscript>
+        <div class="boot-fallback">
+          <div>
+            <h1>Химия без зубрёжки · ПИМУ</h1>
+            <p>Если ты видишь этот экран, устройство открыло файл в режиме предпросмотра без JavaScript (так делают iPhone Quick Look и встроенные просмотрщики мессенджеров).</p>
+            <p>Сохрани файл и открой его в браузере (Chrome / Safari / Edge).</p>
+          </div>
         </div>
-      </div>
+      </noscript>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

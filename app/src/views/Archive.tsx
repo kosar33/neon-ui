@@ -1,25 +1,31 @@
 /** Экран «Архив и настройки»:
- *  - Личный журнал пойманных ловушек (misconceptionCode) с отметкой «разобрано»;
- *  - Прогресс тем по FSRS-6 + отстающие узлы (stragglers) без сырых отладочных логов;
- *  - Настройки программы (32/45, 30/45/60 XP, ПИМУ/ИЮПАК, тема) и экспорт/импорт JSON. */
+ *  - Личный журнал пойманных ловушек с обратимым Undo (R2 SDT ↔ Undo, Купер §4.1);
+ *  - Карта стабильности FSRS-6 + отстающие темы (Stragglers);
+ *  - Настройки платформы и резервная копия JSON + обратимый сброс прогресса. */
 import { useMemo, useState } from 'react';
 import { buildCurriculum, nodesForScope } from '../core/curriculum';
 import { predictInterval } from '../core/fsrs6';
-import { progressActions, progressStore } from '../state/progress';
+import { getDefaultExamDate, useExamCountdown } from '../state/examCountdown';
+import { progressActions, progressStore, type Progress } from '../state/progress';
 import { findStragglers } from '../state/session';
 import { settingsActions, settingsStore, type BudgetXP } from '../state/settings';
 import { useStore } from '../state/store';
-import { Pair } from '../ui/Pair';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import type { NavApi } from '../App';
+
+interface UndoState {
+  message: string;
+  undo: () => void;
+}
 
 export function ArchiveView({ nav }: { nav: NavApi }) {
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
+  const countdown = useExamCountdown(settings.examDate);
   const [trapFilter, setTrapFilter] = useState<'open' | 'all'>('open');
   const [importText, setImportText] = useState('');
   const [ioMsg, setIoMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [undoBar, setUndoBar] = useState<UndoState | null>(null);
 
   const topics = useMemo(() => {
     const curr = buildCurriculum(settings.scope);
@@ -36,6 +42,29 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
     [progress.traps, trapFilter],
   );
 
+  const handleResolveTrap = (trapId: string) => {
+    progressActions.resolveTrap(trapId);
+    setUndoBar({
+      message: 'Ловушка отмечена как разобранная.',
+      undo: () => {
+        progressActions.unresolveTrap(trapId);
+        setUndoBar(null);
+      },
+    });
+  };
+
+  const handleResetWithUndo = () => {
+    const snapshot: Progress = JSON.parse(JSON.stringify(progress));
+    progressActions.resetAll();
+    setUndoBar({
+      message: 'Прогресс сброшен к Дню 1.',
+      undo: () => {
+        progressActions.restoreSnapshot(snapshot);
+        setUndoBar(null);
+      },
+    });
+  };
+
   const handleDownloadJson = () => {
     const json = progressActions.exportJSON();
     const blob = new Blob([json], { type: 'application/json' });
@@ -50,32 +79,61 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
 
   const handleImportJson = () => {
     if (!importText.trim()) return;
+    const prevSnapshot: Progress = JSON.parse(JSON.stringify(progress));
     const res = progressActions.importJSON(importText);
     if (res.ok) {
       setImportText('');
-      setIoMsg({ ok: true, text: 'Прогресс успешно восстановлен из JSON.' });
+      setIoMsg(null);
+      setUndoBar({
+        message: 'Прогресс восстановлен из JSON.',
+        undo: () => {
+          progressActions.restoreSnapshot(prevSnapshot);
+          setUndoBar(null);
+        },
+      });
     } else {
       setIoMsg({ ok: false, text: res.error ?? 'Ошибка импорта JSON.' });
     }
   };
 
   const reviewedCount = topics.filter((t) => Boolean(progress.fsrs[t.id])).length;
+  const openTrapCount = progress.traps.filter((t) => !t.resolved).length;
 
   return (
-    <div className="space-y-5">
-      <header className="card space-y-2">
-        <h1 className="lab-h1">Архив ловушек и настройки</h1>
-        <p className="m-0 text-sm lab-muted">
-          Все лично пойманные ошибки, график интервалов повторения и перенос прогресса между устройствами.
-        </p>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="lab-h1">Архив ловушек и настройки</h1>
+          <p className="m-0 text-sm lab-muted">
+            Изучено тем: <strong className="num" style={{ color: 'var(--tx)' }}>{reviewedCount}/{topics.length}</strong>
+            {' · '}Открытых ловушек: <strong className="num" style={{ color: openTrapCount > 0 ? 'var(--co)' : 'var(--tx)' }}>{openTrapCount}</strong>
+            {' · '}Отстающих тем: <strong className="num" style={{ color: stragglers.length > 0 ? 'var(--bad)' : 'var(--ct)' }}>{stragglers.length}</strong>
+          </p>
+        </div>
+        {!settings.tunnelMode && (
+          <button
+            type="button"
+            className="btn btn-mint btn-sm shrink-0"
+            onClick={() => settingsActions.setTunnelMode(true)}
+          >
+            ← Вернуться в Туннель
+          </button>
+        )}
       </header>
 
-      {/* Сводка */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Pair label="Изучено тем в FSRS-6" value={`${reviewedCount} / ${topics.length}`} tone="ac" />
-        <Pair label="Поймано ловушек" value={String(progress.traps.length)} hint={`Открытых: ${progress.traps.filter((t) => !t.resolved).length}`} tone="co" />
-        <Pair label="Отстающих тем (Stragglers)" value={String(stragglers.length)} tone={stragglers.length > 0 ? 'bad' : 'ct'} />
-      </div>
+      {undoBar && (
+        <div className="undo-bar" role="status" aria-live="polite">
+          <span>{undoBar.message}</span>
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn btn-sm btn-primary" onClick={undoBar.undo}>
+              Отменить
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setUndoBar(null)}>
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Личный журнал ловушек */}
       <section className="card space-y-3">
@@ -83,7 +141,7 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
           <h2 className="lab-h2">Личный архив ловушек</h2>
           <div className="seg-group">
             <button type="button" className="seg-btn" data-active={trapFilter === 'open'} onClick={() => setTrapFilter('open')}>
-              Открытые ({progress.traps.filter((t) => !t.resolved).length})
+              Открытые ({openTrapCount})
             </button>
             <button type="button" className="seg-btn" data-active={trapFilter === 'all'} onClick={() => setTrapFilter('all')}>
               Все ({progress.traps.length})
@@ -109,15 +167,15 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
                     <button
                       type="button"
                       className="btn btn-sm btn-ghost"
-                      onClick={() => nav.go('topic', { topicId: t.topicId })}
+                      onClick={() => nav.startSession(t.topicId)}
                     >
-                      К теме {t.topicId}
+                      Повторить тему
                     </button>
                     {!t.resolved && (
                       <button
                         type="button"
                         className="btn btn-sm"
-                        onClick={() => progressActions.resolveTrap(t.id)}
+                        onClick={() => handleResolveTrap(t.id)}
                       >
                         ✓ Разобрал
                       </button>
@@ -158,7 +216,7 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
                 const interval = fs ? Math.max(1, Math.round(predictInterval(fs.S))) : null;
                 return (
                   <tr key={t.id}>
-                    <td className="num font-semibold">{t.block}</td>
+                    <td className="num font-semibold">{t.id === 'T7A' ? 'Т7А' : t.id === 'T7B' ? 'Т7Б' : t.block}</td>
                     <td>{t.title}</td>
                     <td className="num lab-muted">Д{t.dayStart}–{t.dayEnd}</td>
                     <td className="num">
@@ -188,8 +246,62 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
           <ThemeToggle />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="card-subtle space-y-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2 md:col-span-2">
+            <div className="text-xs font-semibold lab-muted">Режим интерфейса</div>
+            <div className="seg-group flex-wrap">
+              <button
+                type="button"
+                className="seg-btn"
+                data-active={settings.tunnelMode}
+                onClick={() => settingsActions.setTunnelMode(true)}
+              >
+                Туннель (для учёбы)
+              </button>
+              <button
+                type="button"
+                className="seg-btn"
+                data-active={!settings.tunnelMode}
+                onClick={() => settingsActions.setTunnelMode(false)}
+              >
+                Открытый доступ (весь курс)
+              </button>
+            </div>
+            <p className="m-0 text-xs lab-muted">
+              В режиме «Туннель» на экране только один текущий шаг и уже открытые инструменты. «Открытый доступ» показывает все 6 разделов курса сразу.
+            </p>
+          </div>
+
+          <div className="space-y-2 md:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <label htmlFor="settings-exam-date" className="font-semibold lab-muted">
+                Дата экзамена (реальный счётчик)
+              </label>
+              <span className="font-semibold num" style={{ color: 'var(--ct)' }}>
+                {countdown.headline} · {countdown.compactBadge}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                id="settings-exam-date"
+                type="date"
+                className="chem-input text-sm"
+                value={settings.examDate}
+                onChange={(e) => settingsActions.setExamDate(e.target.value)}
+              />
+              {settings.examDate !== getDefaultExamDate() && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => settingsActions.setExamDate(getDefaultExamDate())}
+                >
+                  Сбросить на 16 января
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2">
             <div className="text-xs font-semibold lab-muted">Объём программы</div>
             <div className="seg-group">
               <button type="button" className="seg-btn" data-active={settings.scope === 'core32'} onClick={() => settingsActions.setScope('core32')}>
@@ -201,7 +313,7 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
             </div>
           </div>
 
-          <div className="card-subtle space-y-2">
+          <div className="space-y-2">
             <div className="text-xs font-semibold lab-muted">Дневной бюджет</div>
             <div className="seg-group">
               {([30, 45, 60] as BudgetXP[]).map((xp) => (
@@ -212,7 +324,7 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
             </div>
           </div>
 
-          <div className="card-subtle space-y-2">
+          <div className="space-y-2">
             <div className="text-xs font-semibold lab-muted">Константы</div>
             <div className="seg-group">
               <button type="button" className="seg-btn" data-active={settings.preset === 'pimu'} onClick={() => settingsActions.setPreset('pimu')}>
@@ -226,7 +338,7 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
         </div>
       </section>
 
-      {/* Экспорт / Импорт JSON и сброс */}
+      {/* Экспорт / Импорт JSON и обратимый сброс */}
       <section className="card space-y-3">
         <h2 className="lab-h2">Резервная копия прогресса (JSON)</h2>
         <div className="flex flex-wrap gap-2">
@@ -250,7 +362,7 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
 
         <div className="space-y-2">
           <textarea
-            className="chem-input min-h-[84px] text-xs"
+            className="chem-input chem-input-sans min-h-[84px]"
             placeholder="Вставьте JSON резервной копии для восстановления прогресса..."
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
@@ -259,30 +371,9 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
             <button type="button" className="btn btn-sm" onClick={handleImportJson} disabled={!importText.trim()}>
               Восстановить из JSON
             </button>
-            {!confirmReset ? (
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmReset(true)}>
-                Сбросить весь прогресс…
-              </button>
-            ) : (
-              <div className="flex items-center gap-2">
-                <span className="text-xs" style={{ color: 'var(--bad)' }}>Точно обнулить прогресс?</span>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  style={{ borderColor: 'var(--bad)', color: 'var(--bad)' }}
-                  onClick={() => {
-                    progressActions.resetAll();
-                    setConfirmReset(false);
-                    setIoMsg({ ok: true, text: 'Прогресс сброшен к Дню 1.' });
-                  }}
-                >
-                  Да, сбросить
-                </button>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirmReset(false)}>
-                  Отмена
-                </button>
-              </div>
-            )}
+            <button type="button" className="btn btn-sm btn-ghost" onClick={handleResetWithUndo}>
+              Сбросить весь прогресс
+            </button>
           </div>
         </div>
 

@@ -114,15 +114,15 @@ export function SolutionsLab() {
           <div className="flex flex-wrap gap-2.5">
             <Capsule label="ω" value={omegaPctStr} onChange={setOmegaPctStr} unit="%" tone="t" step={1} min={0.1} max={98} liveReadout={`C = ${fmt(conv.cRes.result, 3)} моль/л · Cₙ = ${fmt(conv.eqRes.context.C_normal, 3)} н`} />
             <Capsule label="ρ" value={rhoStr} onChange={setRhoStr} unit="г/мл" tone="o" step={0.02} min={0.6} max={2.5} liveReadout={`C = ${fmt(conv.cRes.result, 3)} моль/л`} />
-            <Capsule label="M" value={molarMassStr} onChange={setMolarMassStr} unit="г/моль" tone="p" step={1} min={2} liveReadout={`M_экв = ${fmt(conv.eqRes.context.M_equiv, 2)} г/моль`} />
-            <Capsule label="z" value={zStr} onChange={setZStr} unit="экв" tone="a" step={1} min={1} max={12} width={58} liveReadout={`f_экв = 1/${conv.z} = ${fmt(conv.eqRes.context.f_equiv, 3)}`} />
+            <Capsule label="M" value={molarMassStr} onChange={setMolarMassStr} unit="г/моль" tone="p" step={1} min={2} liveReadout={`M(экв) = ${fmt(conv.eqRes.context.M_equiv, 2)} г/моль`} />
+            <Capsule label="z" value={zStr} onChange={setZStr} unit="экв" tone="a" step={1} min={1} max={12} width={58} liveReadout={`f(экв) = 1/${conv.z} = ${fmt(conv.eqRes.context.f_equiv, 3)}`} />
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <Pair label="Молярная C" value={`${fmt(conv.cRes.result, 3)} моль/л`} tone="ct" />
-            <Pair label="Нормальная Cₙ" value={`${fmt(conv.eqRes.context.C_normal, 3)} н`} hint={`f_экв = 1/${conv.z}`} tone="ac" />
-            <Pair label="Моляльная Cₘ" value={`${fmt(conv.cmRes.result, 3)} моль/кг`} tone="co" />
-            <Pair label="Титр T" value={`${fmt(conv.tRes.result, 5)} г/мл`} hint={`M_экв = ${fmt(conv.eqRes.context.M_equiv, 2)}`} />
+            <Pair label="Нормальная" value={`${fmt(conv.eqRes.context.C_normal, 3)} н`} hint={`фактор 1/${conv.z}`} tone="ac" />
+            <Pair label="Моляльная" value={`${fmt(conv.cmRes.result, 3)} моль/кг`} tone="co" />
+            <Pair label="Титр T" value={`${fmt(conv.tRes.result, 5)} г/мл`} hint={`экв. масса ${fmt(conv.eqRes.context.M_equiv, 2)} г/моль`} />
           </div>
 
           <StepDeck
@@ -161,7 +161,7 @@ export function SolutionsLab() {
           <div className="flex flex-wrap gap-2.5">
             <Capsule label="m_р-ра" value={solMassStr} onChange={setSolMassStr} unit="г" tone="t" step={50} min={10} liveReadout={`Крист.: ${fmt(hyd.res.m_cryst, 2)} г · Вода: ${fmt(hyd.res.m_water, 2)} г`} />
             <Capsule label="ω" value={hydOmegaStr} onChange={setHydOmegaStr} unit="%" tone="o" step={1} min={0.5} max={50} liveReadout={`Безводн. соли: ${fmt(hyd.anhydMass, 2)} г`} />
-            <Capsule label="M_безв" value={hydMStr} onChange={setHydMStr} unit="г/моль" tone="p" step={5} min={20} liveReadout={`M_гидр = ${fmt(hyd.M + hyd.waters * 18.015, 2)}`} />
+            <Capsule label="M_безв" value={hydMStr} onChange={setHydMStr} unit="г/моль" tone="p" step={5} min={20} liveReadout={`M(гидр.) = ${fmt(hyd.M + hyd.waters * 18.015, 2)} г/моль`} />
             <Capsule label="n(H₂O)" value={watersStr} onChange={setWatersStr} unit="моль" tone="a" step={1} min={1} max={12} width={58} liveReadout={`Вода в кристаллах: ${fmt(hyd.crystWater, 2)} г`} />
           </div>
 
@@ -213,11 +213,11 @@ export function SolutionsLab() {
       {mode === 'dilute' && (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2.5">
-            <Capsule label="ω_конц" value={concOmegaStr} onChange={setConcOmegaStr} unit="%" tone="o" step={5} min={1} max={98} liveReadout={`V_конц = ${fmt(dil.res.V_conc_ml, 2)} мл`} />
-            <Capsule label="ρ_конц" value={concRhoStr} onChange={setConcRhoStr} unit="г/мл" tone="p" step={0.05} min={0.7} max={2.2} liveReadout={`V_конц = ${fmt(dil.res.V_conc_ml, 2)} мл`} />
-            <Capsule label="Cₙ" value={targetCnStr} onChange={setTargetCnStr} unit="н" tone="t" step={0.05} min={0.01} liveReadout={`V_конц = ${fmt(dil.res.V_conc_ml, 2)} мл`} />
-            <Capsule label="V_цел" value={targetVMlStr} onChange={setTargetVMlStr} unit="мл" tone="a" step={50} min={10} liveReadout={`V_конц = ${fmt(dil.res.V_conc_ml, 2)} мл`} />
-            <Capsule label="M_экв" value={mEqStr} onChange={setMEqStr} unit="г/моль" tone="p" step={1} min={5} liveReadout={`V_конц = ${fmt(dil.res.V_conc_ml, 2)} мл`} />
+            <Capsule label="ω_конц" value={concOmegaStr} onChange={setConcOmegaStr} unit="%" tone="o" step={5} min={1} max={98} liveReadout={`Объём конц.: ${fmt(dil.res.V_conc_ml, 2)} мл`} />
+            <Capsule label="ρ_конц" value={concRhoStr} onChange={setConcRhoStr} unit="г/мл" tone="p" step={0.05} min={0.7} max={2.2} liveReadout={`Объём конц.: ${fmt(dil.res.V_conc_ml, 2)} мл`} />
+            <Capsule label="C_н" value={targetCnStr} onChange={setTargetCnStr} unit="н" tone="t" step={0.05} min={0.01} liveReadout={`Объём конц.: ${fmt(dil.res.V_conc_ml, 2)} мл`} />
+            <Capsule label="V_цел" value={targetVMlStr} onChange={setTargetVMlStr} unit="мл" tone="a" step={50} min={10} liveReadout={`Объём конц.: ${fmt(dil.res.V_conc_ml, 2)} мл`} />
+            <Capsule label="M_экв" value={mEqStr} onChange={setMEqStr} unit="г/моль" tone="p" step={1} min={5} liveReadout={`Объём конц.: ${fmt(dil.res.V_conc_ml, 2)} мл`} />
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -233,7 +233,7 @@ export function SolutionsLab() {
               {
                 id: 'dil-trace',
                 title: 'Пошаговый расчёт разбавления',
-                summary: `V_конц = ${fmt(dil.res.V_conc_ml, 2)} мл для ${fmt(dil.vMl, 0)} мл ${fmt(dil.cn, 2)} н раствора`,
+                summary: `Взять ${fmt(dil.res.V_conc_ml, 2)} мл конц. раствора для ${fmt(dil.vMl, 0)} мл ${fmt(dil.cn, 2)} н`,
                 body: <Trace steps={dil.res.trace} />,
               },
             ]}

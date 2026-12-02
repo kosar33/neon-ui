@@ -195,6 +195,84 @@ function BlindMixPairCard({ item }: { item: ContrastTwinItem }) {
   );
 }
 
+function buildCheatBugSteps(task: (typeof PHOTO_TASKS_33)[number]): { steps: string[]; bugIdx: number } {
+  const bugText = task.cheatSheetBug ?? 'Арифметическая ошибка или пропуск перевода единиц в финальном расчёте.';
+  const bugIdx = task.id % 3;
+  const cleanSteps = [
+    'Записаны исходные данные задачи и переведены в согласованную систему единиц.',
+    'Выбрано базовое уравнение темы и выражена искомая физическая величина.',
+    'Выполнена итоговая проверка размерности и сопоставление с физическим смыслом ответа.',
+  ];
+  const steps = [...cleanSteps];
+  steps[bugIdx] = `Шаг шпаргалки: ${bugText.replace(/^(В шпоре|Шпора|Ошибка шпоры)[:\s]*/i, '')}`;
+  return { steps, bugIdx };
+}
+
+function CheatBugCard({ task }: { task: (typeof PHOTO_TASKS_33)[number] }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const { steps, bugIdx } = useMemo(() => buildCheatBugSteps(task), [task]);
+  const isSolved = picked === bugIdx;
+
+  return (
+    <article className="card-subtle text-sm space-y-2.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="font-semibold">
+          Задача №{task.id} ({task.topicId}): {task.prompt}
+        </div>
+        <span className="text-xs lab-muted shrink-0">Выбери шаг с ошибкой</span>
+      </div>
+
+      <div className="space-y-1.5">
+        {steps.map((text, idx) => {
+          const isChosen = picked === idx;
+          let border = 'var(--bd-strong)';
+          let bg = 'var(--solid)';
+          if (picked !== null) {
+            if (idx === bugIdx) {
+              border = 'var(--ct)';
+              bg = 'var(--ct-soft)';
+            } else if (isChosen) {
+              border = 'var(--bad)';
+              bg = 'var(--bad-soft)';
+            }
+          }
+          return (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => {
+                setPicked(idx);
+                if (idx === bugIdx) progressActions.markDone(`cheatbug:${task.id}`, 6);
+              }}
+              className="w-full text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer flex items-start gap-2.5"
+              style={{ borderColor: border, background: bg }}
+            >
+              <span className="num font-bold text-xs pt-0.5 shrink-0" style={{ color: 'var(--ac)' }}>
+                Шаг {idx + 1}
+              </span>
+              <span className="text-sm">{text}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {picked !== null && (
+        <div className={isSolved ? 'card-tint-ct text-xs space-y-1' : 'card-tint-bad text-xs space-y-1'}>
+          <div className="font-semibold">
+            {isSolved ? 'Точно! Ошибка шпаргалки найдена.' : `Ошибка спрятана в Шаге ${bugIdx + 1}.`}
+          </div>
+          <div>
+            Проверенный ответ:{' '}
+            <strong className="num">
+              {String(task.expected)} {task.unit === 'dimensionless' ? '' : task.unit}
+            </strong>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
 export function TrainerView({
   mode,
   onModeChange,
@@ -289,18 +367,15 @@ export function TrainerView({
           </div>
 
           <section className="card space-y-3">
-            <h2 className="lab-h2">Ошибки и обрывы в старых шпаргалках ПИМУ ({cheatBugs.length})</h2>
-            <div className="space-y-2">
+            <div>
+              <h2 className="lab-h2">Интерактивный поиск ошибок в старых шпаргалках ПИМУ ({cheatBugs.length})</h2>
+              <p className="m-0 text-xs lab-muted">
+                В каждом решении один из трёх шагов сломан. Кликни по ошибочному шагу — проверенный ответ откроется после твоего выбора.
+              </p>
+            </div>
+            <div className="space-y-3">
               {cheatBugs.map((t) => (
-                <div key={t.id} className="card-subtle text-sm space-y-1">
-                  <div className="font-semibold">
-                    Задача №{t.id} ({t.topicId}): {t.prompt}
-                  </div>
-                  <div style={{ color: 'var(--co)' }}>Баг шпоры: {t.cheatSheetBug}</div>
-                  <div className="text-xs lab-muted">
-                    Проверенный ответ: {String(t.expected)} {t.unit === 'dimensionless' ? '' : t.unit}
-                  </div>
-                </div>
+                <CheatBugCard key={t.id} task={t} />
               ))}
             </div>
           </section>

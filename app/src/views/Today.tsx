@@ -1,15 +1,16 @@
-/** Экран «Сегодня»: 46-дневный маршрут (6 фаз), очередь дня из FSRS-6/FIRe/Exam-Date Targeting,
- *  тихая защита от усталости и быстрая оценка повторения. */
+/** Экран «Сегодня» в режиме «Открытый доступ (весь курс)»:
+ *  - Без мусорных аббревиатур («БОД»), без противоречий «+25 XP vs 0/45» и без случайного «Вопроса №1» на Дне 1;
+ *  - Показывает реальный счётчик до экзамена, текущий шаг маршрута, привязанный экзаменационный вопрос темы
+ *    и быстрый возврат в пошаговый Туннель. */
 import { useMemo, useState } from 'react';
-import { build46DayRoute } from '../core/curriculum';
+import { build46DayRoute, buildCurriculum } from '../core/curriculum';
 import type { Grade } from '../core/fsrs6';
 import { EXAM_QUESTIONS_45 } from '../data/pimuExamBank';
+import { useExamCountdown } from '../state/examCountdown';
 import { progressActions, progressStore } from '../state/progress';
-import { settingsStore } from '../state/settings';
 import { markNodeKnown, reviewNode, todayQueue, type QueueItem } from '../state/session';
+import { settingsActions, settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
-import { Bar } from '../ui/Bar';
-import { Pair } from '../ui/Pair';
 import type { NavApi } from '../App';
 
 const GRADE_BTNS: { grade: Grade; label: string; tone?: string }[] = [
@@ -19,22 +20,22 @@ const GRADE_BTNS: { grade: Grade; label: string; tone?: string }[] = [
   { grade: 4, label: 'Легко', tone: 'var(--ac)' },
 ];
 
-function pluralSteps(n: number): string {
-  const mod100 = n % 100;
-  const mod10 = n % 10;
-  if (mod100 >= 11 && mod100 <= 14) return 'шагов';
-  if (mod10 === 1) return 'шаг';
-  if (mod10 >= 2 && mod10 <= 4) return 'шага';
-  return 'шагов';
+/** Чистое описание фазы без внутренних аббревиатур вроде «БОД». */
+function cleanPhaseFocus(phaseId: string, fallback: string): string {
+  if (phaseId === 'P1') return 'Темы 1–12 и контрольные точки: разбор сути, лаборатории и задачи без зубрёжки.';
+  return fallback.replace(/,?\s*БОД/gi, '');
 }
 
 export function TodayView({ nav }: { nav: NavApi }) {
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
+  const countdown = useExamCountdown(settings.examDate);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [reviewingNodeId, setReviewingNodeId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const phases = useMemo(() => build46DayRoute(settings.scope), [settings.scope]);
+  const curriculum = useMemo(() => buildCurriculum(settings.scope), [settings.scope]);
   const plan = useMemo(
     () => todayQueue(settings.scope, progress.day, settings.budgetXP, progress),
     [settings.scope, progress.day, settings.budgetXP, progress],
@@ -50,7 +51,20 @@ export function TodayView({ nav }: { nav: NavApi }) {
     [progress.traps],
   );
 
-  const handleOpenItem = (item: QueueItem) => {
+  const primaryItem: QueueItem | undefined = plan.items[0];
+  const secondaryItems = plan.items.slice(1);
+
+  // Вопрос билетов, который относится ИМЕННО к текущей теме дня (а не случайный №1 на Дне 1!)
+  const topicExamQuestion = useMemo(() => {
+    const node = primaryItem?.nodeId ? curriculum.nodes.get(primaryItem.nodeId) : undefined;
+    if (node && node.examQuestions.length > 0) {
+      const qId = node.examQuestions.find((id) => !progress.closed.includes(id)) ?? node.examQuestions[0];
+      return EXAM_QUESTIONS_45.find((q) => q.id === qId) ?? null;
+    }
+    return null;
+  }, [curriculum, primaryItem, progress.closed]);
+
+  const launchItem = (item: QueueItem) => {
     if (item.kind === 'control') {
       nav.go('exam', { examMode: 'control', controlDay: progress.day });
       return;
@@ -67,26 +81,37 @@ export function TodayView({ nav }: { nav: NavApi }) {
       nav.go('trainer', { trainerMode: item.id.includes('mix') ? 'mix' : 'bugs' });
       return;
     }
-    if (item.nodeId) {
-      nav.go('topic', { topicId: item.nodeId });
+    if (item.nodeId && (item.kind === 'new_topic' || item.kind === 'warmup' || item.kind === 'straggler' || item.kind === 'skeleton')) {
+      nav.startSession(item.nodeId);
       return;
     }
     nav.go('topic');
   };
 
+  const primaryCtaLabel = (item: QueueItem): string => {
+    if (item.kind === 'control') return `Начать слепой контроль Д${progress.day} →`;
+    if (item.kind === 'mock') return 'Вытянуть пробный билет →';
+    if (item.kind === 'taper') return 'Открыть лист формул →';
+    if (item.kind === 'bugcard') return 'Открыть тренажёр →';
+    return 'Начать занятие →';
+  };
+
   const handleGrade = (nodeId: string, grade: Grade) => {
     const out = reviewNode(settings.scope, nodeId, grade, progress);
+    if (out.alreadyRecorded) {
+      setFeedback(`Оценка на сегодня уже записана: повтор через +${out.predictedIntervalDays} дн.`);
+      setReviewingNodeId(null);
+      return;
+    }
     progressActions.commitReview({
       fsrs: out.nextFsrs,
       fire: out.nextFire,
       bkt: out.nextBkt,
       xpGain: grade >= 3 ? 10 : 5,
+      reviewKey: out.reviewKey,
+      reviewRecord: out.reviewRecord,
     });
-    const creditNote =
-      out.creditedPrereqs.length > 0 ? ` · зачёт базы: ${out.creditedPrereqs.join(', ')}` : '';
-    const repairNote =
-      out.penalty.softRepair.length > 0 ? ` · подтянуть базу: ${out.penalty.softRepair.join(', ')}` : '';
-    setFeedback(`Интервал повтора: ${Math.max(1, Math.round(out.predictedIntervalDays))} дн.${creditNote}${repairNote}`);
+    setFeedback(`Записано: повтор через +${Math.max(1, Math.round(out.predictedIntervalDays))} дн.`);
     setReviewingNodeId(null);
   };
 
@@ -98,129 +123,193 @@ export function TodayView({ nav }: { nav: NavApi }) {
       bkt: res.nextBkt,
       xpGain: 5,
     });
-    setFeedback(`Тема ${nodeId} отмечена как знакомая — шагнём дальше без лишних повторов.`);
+    setFeedback(`Тема отмечена как знакомая — шагнём дальше без лишних повторов.`);
     setReviewingNodeId(null);
   };
 
-  const nextUnclosed = useMemo(
-    () => EXAM_QUESTIONS_45.find((q) => q.id <= totalQ && !progress.closed.includes(q.id)),
-    [progress.closed, totalQ],
-  );
+  const hasGuidedTunnel = progress.day >= 1 && progress.day <= 4;
 
   return (
-    <div className="space-y-5">
-      {/* Шапка дня + управление днём 1..46 */}
-      <header className="card space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ac)' }}>
-              {plan.phase.id} · {plan.phase.title}
+    <div className="space-y-6">
+      {/* Верхняя спокойная строка дня + реальный счётчик экзамена */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold">
+            <span style={{ color: 'var(--ac)' }}>
+              День {progress.day} из 46 · {plan.phase.title}
+            </span>
+            <span className="lab-muted" aria-hidden="true">·</span>
+            <span className="num" style={{ color: 'var(--ct)' }}>
+              {countdown.headline} ({countdown.dateShortRu})
+            </span>
+          </div>
+          <div className="text-xs lab-muted">{cleanPhaseFocus(plan.phase.id, plan.phase.focus)}</div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={progress.day <= 1}
+            onClick={() => progressActions.setDay(progress.day - 1)}
+            aria-label="Предыдущий день"
+          >
+            ←
+          </button>
+          <select
+            className="select-input"
+            value={progress.day}
+            onChange={(e) => progressActions.setDay(Number(e.target.value))}
+            aria-label="Выбор дня маршрута"
+          >
+            {Array.from({ length: 46 }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={d}>
+                День {d}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={progress.day >= 46}
+            onClick={() => progressActions.setDay(progress.day + 1)}
+            aria-label="Следующий день"
+          >
+            →
+          </button>
+        </div>
+      </div>
+
+      {/* 1. ГЛАВНЫЙ ФОКУС ДНЯ */}
+      {primaryItem && (
+        <section className="card-hero space-y-5">
+          <div className="space-y-2">
+            <div className="text-xs font-semibold" style={{ color: primaryItem.urgent ? 'var(--co)' : 'var(--mu)' }}>
+              {primaryItem.reason}
             </div>
-            <h1 className="lab-h1">
-              День {progress.day} из 46
-            </h1>
-            <p className="m-0 text-sm lab-muted">{plan.phase.focus}</p>
+            <h1 className="lab-h1">{primaryItem.title}</h1>
+            <p className="m-0 text-sm sm:text-base lab-muted max-w-2xl">
+              {primaryItem.subtitle}
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={progress.day <= 1}
-              onClick={() => progressActions.setDay(progress.day - 1)}
-              aria-label="Предыдущий день"
-            >
-              ←
-            </button>
-            <label className="flex items-center gap-1.5 text-sm">
-              <span className="lab-muted hidden sm:inline">День:</span>
-              <select
-                className="select-input"
-                value={progress.day}
-                onChange={(e) => progressActions.setDay(Number(e.target.value))}
-                aria-label="Выбор дня маршрута"
-              >
-                {Array.from({ length: 46 }, (_, i) => i + 1).map((d) => (
-                  <option key={d} value={d}>
-                    День {d}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={progress.day >= 46}
-              onClick={() => progressActions.setDay(progress.day + 1)}
-              aria-label="Следующий день"
-            >
-              →
-            </button>
-          </div>
-        </div>
+          {primaryItem.nodeId && (primaryItem.kind === 'new_topic' || primaryItem.kind === 'warmup' || primaryItem.kind === 'straggler') && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs lab-muted">
+              <span>1. Физическая модель</span>
+              <span aria-hidden="true">·</span>
+              <span>2. Расшифровка формул</span>
+              <span aria-hidden="true">·</span>
+              <span>3. Задачи с диагностикой</span>
+              <span aria-hidden="true">·</span>
+              <span>4. Фиксация в памяти</span>
+            </div>
+          )}
 
-        {/* Лента 6 фаз маршрута */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5">
-          {phases.map((ph) => {
-            const active = progress.day >= ph.fromDay && progress.day <= ph.toDay;
-            const passed = progress.day > ph.toDay;
-            return (
+          {plan.fatigueGuard && (
+            <div className="card-tint-co text-sm">
+              Сегодня выбран щадящий ритм — достаточно короткого закрепления без перегрузки.
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            {hasGuidedTunnel ? (
               <button
-                key={ph.id}
                 type="button"
-                onClick={() => progressActions.setDay(ph.fromDay)}
-                className="text-left p-2 rounded-lg border transition-colors cursor-pointer"
-                style={{
-                  background: active ? 'var(--ac-soft)' : 'var(--bg-elev)',
-                  borderColor: active ? 'var(--ac)' : passed ? 'var(--ct)' : 'var(--bd)',
-                }}
+                className="btn btn-mint btn-lg"
+                onClick={() => settingsActions.setTunnelMode(true)}
               >
-                <div className="text-[11px] font-semibold num" style={{ color: active ? 'var(--ac)' : passed ? 'var(--ct)' : 'var(--mu)' }}>
-                  Д{ph.fromDay}–{ph.toDay}
-                </div>
-                <div className="text-xs font-medium truncate" style={{ color: 'var(--tx)' }}>
-                  {ph.title}
-                </div>
+                Пройти День {progress.day} в Туннеле →
               </button>
-            );
-          })}
+            ) : (
+              <button
+                type="button"
+                className={`btn btn-lg ${primaryItem.kind === 'control' || primaryItem.kind === 'mock' ? 'btn-mint' : 'btn-primary'}`}
+                onClick={() => launchItem(primaryItem)}
+              >
+                {primaryCtaLabel(primaryItem)}
+              </button>
+            )}
+
+            {primaryItem.nodeId && (primaryItem.kind === 'new_topic' || primaryItem.kind === 'warmup' || primaryItem.kind === 'straggler') && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => nav.go('topic', { topicId: primaryItem.nodeId })}
+              >
+                Открыть материалы и лабораторию
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 2. Спокойная сводка прогресса без искусственных XP-шкал */}
+      <section className="card space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>
+              Закрыто вопросов: <strong className="num" style={{ color: 'var(--ct)' }}>{closedCount}/{totalQ}</strong>
+            </span>
+            <span className="lab-muted" aria-hidden="true">·</span>
+            <span>
+              Решено задач: <strong className="num">{progress.done.length}</strong>
+            </span>
+            <span className="lab-muted" aria-hidden="true">·</span>
+            <button
+              type="button"
+              className="btn-ghost p-0 text-sm cursor-pointer underline-offset-4 hover:underline"
+              style={{ color: openTraps > 0 ? 'var(--co)' : 'var(--mu)' }}
+              onClick={() => nav.go('archive')}
+            >
+              Ловушек в архиве: <strong className="num">{openTraps}</strong>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={() => setShowCalendar((v) => !v)}
+          >
+            {showCalendar ? 'Скрыть карту 46 дней' : 'Карта 46 дней (6 фаз)'}
+          </button>
         </div>
 
-        <Bar
-          label="Дневной прогресс (XP)"
-          value={progress.xpDay === progress.day ? progress.xpToday : 0}
-          max={plan.effectiveBudgetXP}
-          tone="ct"
-        />
-
-        {plan.fatigueGuard && (
-          <div className="card-tint-co text-sm">
-            Сегодня выбран щадящий ритм — достаточно короткого закрепления без перегрузки, чтобы память успела уложиться.
+        {topicExamQuestion && (
+          <div className="text-xs lab-muted">
+            Экзаменационный вопрос этой темы:{' '}
+            <strong style={{ color: 'var(--tx)' }}>
+              №{topicExamQuestion.id}. {topicExamQuestion.title}
+            </strong>
           </div>
         )}
-      </header>
 
-      {/* Ключевые метрики маршрута */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Pair
-          label="Закрыто экзаменационных вопросов"
-          value={`${closedCount} / ${totalQ}`}
-          hint={nextUnclosed ? `Следующий: №${nextUnclosed.id} ${nextUnclosed.title}` : 'Все вопросы программы закрыты!'}
-          tone="ct"
-        />
-        <Pair
-          label="Решено задач и уравнений"
-          value={String(progress.done.length)}
-          hint="27 задач недели 1 + 33 фото-задачи + 25 ОВР"
-          tone="ac"
-        />
-        <Pair
-          label="Неразобранные ловушки"
-          value={String(openTraps)}
-          hint={openTraps > 0 ? 'Загляни в Архив, чтобы закрыть слабые места' : 'Ловушек в очереди нет'}
-          tone={openTraps > 0 ? 'co' : 'default'}
-        />
-      </div>
+        {showCalendar && (
+          <div className="pt-2 border-t border-[var(--bd)] grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {phases.map((ph) => {
+              const active = progress.day >= ph.fromDay && progress.day <= ph.toDay;
+              const passed = progress.day > ph.toDay;
+              return (
+                <button
+                  key={ph.id}
+                  type="button"
+                  onClick={() => progressActions.setDay(ph.fromDay)}
+                  className="text-left p-2.5 rounded-xl border transition-colors cursor-pointer"
+                  style={{
+                    background: active ? 'var(--ac-soft)' : 'var(--fld)',
+                    borderColor: active ? 'var(--ac)' : passed ? 'var(--ct)' : 'transparent',
+                  }}
+                >
+                  <div className="text-xs font-semibold num" style={{ color: active ? 'var(--ac)' : passed ? 'var(--ct)' : 'var(--mu)' }}>
+                    Дни {ph.fromDay}–{ph.toDay}
+                  </div>
+                  <div className="text-sm font-semibold">{ph.title}</div>
+                  <div className="text-xs lab-muted leading-snug">{cleanPhaseFocus(ph.id, ph.focus)}</div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {feedback && (
         <div className="card-tint-ct flex items-center justify-between gap-3 text-sm">
@@ -231,96 +320,82 @@ export function TodayView({ nav }: { nav: NavApi }) {
         </div>
       )}
 
-      {/* Очередь задач на сегодня */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="lab-h2">План на День {progress.day}</h2>
-          <span className="text-xs lab-muted num">{plan.items.length} {pluralSteps(plan.items.length)}</span>
-        </div>
-
-        <div className="space-y-3">
-          {plan.items.map((item) => {
-            const isReviewOpen = reviewingNodeId === item.nodeId && Boolean(item.nodeId);
-            return (
-              <article
-                key={item.id}
-                className="card space-y-3"
-                style={item.urgent ? { borderColor: 'color-mix(in srgb, var(--co) 55%, transparent)' } : undefined}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div className="text-xs font-medium" style={{ color: item.urgent ? 'var(--co)' : 'var(--mu)' }}>
-                      {item.reason} · +{item.xp} XP
+      {/* 3. Дополнительные шаги дня (если есть повторы) */}
+      {secondaryItems.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="lab-h2">Также в плане на сегодня</h2>
+          <div className="space-y-2.5">
+            {secondaryItems.map((item) => {
+              const isReviewOpen = reviewingNodeId === item.nodeId && Boolean(item.nodeId);
+              const existingDayReview = item.nodeId ? progress.reviewedByDay[`${progress.day}:${item.nodeId}`] : undefined;
+              return (
+                <article
+                  key={item.id}
+                  className="card space-y-3"
+                  style={item.urgent ? { borderColor: 'color-mix(in srgb, var(--co) 48%, transparent)' } : undefined}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-0.5 min-w-0 flex-1">
+                      <div className="text-xs lab-muted">{item.reason}</div>
+                      <h3 className="lab-h3">{item.title}</h3>
+                      <p className="m-0 text-sm lab-muted">{item.subtitle}</p>
                     </div>
-                    <h3 className="lab-h3 text-base">{item.title}</h3>
-                    <p className="m-0 text-sm lab-muted">{item.subtitle}</p>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    {item.nodeId && (item.kind === 'warmup' || item.kind === 'new_topic' || item.kind === 'straggler') && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {item.nodeId && (item.kind === 'warmup' || item.kind === 'new_topic' || item.kind === 'straggler') && !existingDayReview && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          onClick={() => setReviewingNodeId(isReviewOpen ? null : item.nodeId!)}
+                        >
+                          Оценить память
+                        </button>
+                      )}
+                      {existingDayReview && (
+                        <span className="text-xs font-semibold num" style={{ color: 'var(--ct)' }}>
+                          Повтор через +{existingDayReview.intervalDays} дн.
+                        </span>
+                      )}
                       <button
                         type="button"
                         className="btn btn-sm"
-                        onClick={() => setReviewingNodeId(isReviewOpen ? null : item.nodeId!)}
+                        onClick={() => launchItem(item)}
                       >
-                        Оценить память
+                        Открыть →
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${item.kind === 'control' || item.kind === 'mock' ? 'btn-mint' : 'btn-primary'}`}
-                      onClick={() => handleOpenItem(item)}
-                    >
-                      Открыть →
-                    </button>
-                  </div>
-                </div>
-
-                {isReviewOpen && item.nodeId && (
-                  <div className="pt-3 border-t border-[var(--bd)] flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap gap-1.5">
-                      {GRADE_BTNS.map((b) => (
-                        <button
-                          key={b.grade}
-                          type="button"
-                          className="btn btn-sm"
-                          style={{ borderColor: b.tone }}
-                          onClick={() => handleGrade(item.nodeId!, b.grade)}
-                        >
-                          {b.label}
-                        </button>
-                      ))}
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => handleSkipKnown(item.nodeId!)}
-                    >
-                      Уже знаю (пропустить)
-                    </button>
                   </div>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      </section>
 
-      {/* Быстрые переходы */}
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <button type="button" className="card text-left hover:border-[var(--ac)] transition-colors cursor-pointer" onClick={() => nav.go('trainer', { trainerMode: 'redox' })}>
-          <div className="text-xs lab-muted">Тренажёр ОВР</div>
-          <div className="font-semibold mt-0.5">25 уравнений полуреакциями →</div>
-        </button>
-        <button type="button" className="card text-left hover:border-[var(--ac)] transition-colors cursor-pointer" onClick={() => nav.go('trainer', { trainerMode: 'mix' })}>
-          <div className="text-xs lab-muted">Слепой микс</div>
-          <div className="font-semibold mt-0.5">12 контрастных пар-двойников →</div>
-        </button>
-        <button type="button" className="card text-left hover:border-[var(--ac)] transition-colors cursor-pointer" onClick={() => nav.go('exam', { examMode: 'mock' })}>
-          <div className="text-xs lab-muted">Пробный билет</div>
-          <div className="font-semibold mt-0.5">2 вопроса + 1 задача без подсказок →</div>
-        </button>
-      </section>
+                  {isReviewOpen && item.nodeId && (
+                    <div className="pt-3 border-t border-[var(--bd)] flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {GRADE_BTNS.map((b) => (
+                          <button
+                            key={b.grade}
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ borderColor: b.tone }}
+                            onClick={() => handleGrade(item.nodeId!, b.grade)}
+                          >
+                            {b.label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => handleSkipKnown(item.nodeId!)}
+                      >
+                        Уже знаю
+                      </button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

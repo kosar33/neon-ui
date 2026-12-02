@@ -112,7 +112,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D1-Пример 3',
     topicId: 'T1',
     askLabel: 'Молярная концентрация C (моль/л)',
-    placeholder: 'например: 1,10 моль/л',
+    placeholder: 'введи число, моль/л',
     gradeSpec: numSpec(1.102, { expectedIupac: d1Ex3, expectedUnit: 'моль/л' }),
     fullAnswer: 'C = 1,102 моль/л',
     workedSteps: [
@@ -126,7 +126,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D1-Пример 4',
     topicId: 'T1',
     askLabel: 'Масса кристаллогидрата CaCl₂·6H₂O (г)',
-    placeholder: 'например: 98,65 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(98.65, { expectedIupac: d1Ex4.m_cryst, expectedUnit: 'г' }),
     fullAnswer: '98,65 г соли + 401,35 мл воды',
     workedSteps: [
@@ -140,7 +140,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D1-Пример 6',
     topicId: 'T1',
     askLabel: 'Объём 10% раствора MgSO₄ (мл)',
-    placeholder: 'например: 18,2 мл',
+    placeholder: 'введи число, мл',
     gradeSpec: numSpec(18.18, { expectedIupac: 18.2, expectedUnit: 'мл' }),
     fullAnswer: '18,2 мл 10% раствора + 80 мл воды',
     workedSteps: [
@@ -154,7 +154,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D1-Задача 1',
     topicId: 'T1',
     askLabel: 'Масса соли ZnSO₄ (г)',
-    placeholder: 'например: 0,1275 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(0.1275, { expectedUnit: 'г' }),
     fullAnswer: '0,1275 г соли; 25,3725 г воды',
     workedSteps: [
@@ -168,7 +168,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D1-Задача 2',
     topicId: 'T1',
     askLabel: 'Масса 15% раствора глюкозы (г)',
-    placeholder: 'например: 66,67 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(66.67, { expectedUnit: 'г' }),
     fullAnswer: '66,67 г 15% раствора + 133,33 г воды',
     workedSteps: [
@@ -181,7 +181,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D1-Задача 4',
     topicId: 'T1',
     askLabel: 'Масса медного купороса CuSO₄·5H₂O (г)',
-    placeholder: 'например: 67,89 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(67.89, { expectedIupac: d1Task4.m_cryst, expectedUnit: 'г' }),
     fullAnswer: '67,89 г купороса + 474,61 г воды',
     workedSteps: [
@@ -195,7 +195,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D1-Задача 5',
     topicId: 'T1',
     askLabel: 'Масса AgNO₃ (г)',
-    placeholder: 'например: 0,2501 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(0.2501, { relTol: 0.01, absTol: 0.002, expectedUnit: 'г' }),
     fullAnswer: '0,2501 г AgNO₃',
     workedSteps: [
@@ -208,7 +208,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D1-Задача 6',
     topicId: 'T1',
     askLabel: 'Масса MgSO₄·7H₂O (г)',
-    placeholder: 'например: 26,36 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(26.36, { expectedIupac: d1Task6.m_cryst, expectedUnit: 'г' }),
     fullAnswer: '26,36 г соли + 231,14 г воды',
     workedSteps: [
@@ -221,7 +221,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D1-Задача 16',
     topicId: 'T1',
     askLabel: 'Моляльность C_m (моль/кг)',
-    placeholder: 'например: 0,1 моль/кг',
+    placeholder: 'введи число, моль/кг',
     gradeSpec: numSpec(0.1, { expectedUnit: 'моль/кг' }),
     fullAnswer: 'C_m = 0,1 моль/кг',
     workedSteps: [
@@ -234,7 +234,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D2-Пример 2',
     topicId: 'T1',
     askLabel: 'Нормальная концентрация C_н (моль/л)',
-    placeholder: 'например: 0,4',
+    placeholder: 'введи число, моль/л',
     gradeSpec: numSpec(0.4, { expectedIupac: d2Ex2.C_normal, misconceptions: ['misc_inverted_feqv', 'misc_stoich_multiplier'] }),
     fullAnswer: 'C_н = 0,4 н; T = 0,0284 г/мл; ω = 2,84%',
     workedSteps: [
@@ -247,7 +247,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D2-Пример 5',
     topicId: 'T1',
     askLabel: 'Объём концентрированной H₂SO₄ (мл)',
-    placeholder: 'например: 1,40 мл',
+    placeholder: 'введи число, мл',
     gradeSpec: numSpec(1.4, { expectedIupac: d2Ex5, expectedUnit: 'мл', misconceptions: ['misc_inverted_feqv', 'misc_stoich_multiplier'] }),
     fullAnswer: '1,40 мл концентрированной кислоты',
     workedSteps: [
@@ -260,7 +260,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D2-Задача 7',
     topicId: 'T1',
     askLabel: 'Объём 55% H₂SO₄ (мл)',
-    placeholder: 'например: 9,22 мл',
+    placeholder: 'введи число, мл',
     gradeSpec: numSpec(9.22, { expectedIupac: d2Task7, expectedUnit: 'мл' }),
     fullAnswer: '9,22 мл',
     workedSteps: [
@@ -273,7 +273,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D2-Задача 12',
     topicId: 'T1',
     askLabel: 'Нормальная концентрация C_н (моль/л)',
-    placeholder: 'например: 0,1872',
+    placeholder: 'введи число, моль/л',
     gradeSpec: numSpec(0.1872, { misconceptions: ['misc_inverted_feqv', 'misc_stoich_multiplier'] }),
     fullAnswer: 'C = 0,0312 М; C_н = 0,1872 н; T = 0,01067 г/мл',
     workedSteps: [
@@ -286,7 +286,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D2-Задача 19',
     topicId: 'T1',
     askLabel: 'Моляльность C_m (моль/кг)',
-    placeholder: 'например: 6,80 моль/кг',
+    placeholder: 'введи число, моль/кг',
     gradeSpec: numSpec(6.803, { expectedIupac: d2Task19Cm, expectedUnit: 'моль/кг' }),
     fullAnswer: 'C = 5,102 М; C_н = 15,31 н; C_m = 6,803 моль/кг',
     workedSteps: [
@@ -299,7 +299,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D3-Пример 1',
     topicId: 'T2',
     askLabel: 'Нормальная концентрация NaOH (моль/л)',
-    placeholder: 'например: 0,0755',
+    placeholder: 'введи число, моль/л',
     gradeSpec: numSpec(0.0755, { relTol: 0.02 }),
     fullAnswer: 'C_н = 0,0755 н; T = 0,00302 г/мл',
     workedSteps: [
@@ -312,7 +312,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D3-Пример 3',
     topicId: 'T2',
     askLabel: 'Нормальная концентрация HCl (моль/л)',
-    placeholder: 'например: 0,1116',
+    placeholder: 'введи число, моль/л',
     gradeSpec: numSpec(0.1116, { relTol: 0.02 }),
     fullAnswer: 'C_н = 0,1116 н; T = 0,004073 г/мл',
     workedSteps: [
@@ -325,7 +325,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D3-Пример 4',
     topicId: 'T2',
     askLabel: 'Масса NaOH в 100 мл раствора (г)',
-    placeholder: 'например: 1,0 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(1.0, { expectedUnit: 'г' }),
     fullAnswer: 'C_н = 0,25 н; масса в 100 мл = 1,0 г',
     workedSteps: [
@@ -338,7 +338,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D3-Задача 1',
     topicId: 'T2',
     askLabel: 'Нормальная концентрация NaOH (моль/л)',
-    placeholder: 'например: 0,0769',
+    placeholder: 'введи число, моль/л',
     gradeSpec: numSpec(0.0769, { relTol: 0.02 }),
     fullAnswer: 'C_н = 0,0769 н; T = 0,003077 г/мл',
     workedSteps: [
@@ -350,7 +350,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D3-Задача 4',
     topicId: 'T2',
     askLabel: 'Масса NaOH в 100 мл (г)',
-    placeholder: 'например: 0,448 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(0.448, { expectedUnit: 'г' }),
     fullAnswer: '0,448 г NaOH',
     workedSteps: [
@@ -363,7 +363,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D4-Пример 2',
     topicId: 'T2',
     askLabel: 'Нормальная концентрация KOH (моль/л)',
-    placeholder: 'например: 0,4706',
+    placeholder: 'введи число, моль/л',
     gradeSpec: numSpec(0.4706, { relTol: 0.02 }),
     fullAnswer: 'C_н = 0,4706 н; фенолфталеин',
     workedSteps: [
@@ -376,7 +376,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D4-Задача 11',
     topicId: 'T2',
     askLabel: 'Нормальная концентрация H₂SO₄ (моль/л)',
-    placeholder: 'например: 1,323',
+    placeholder: 'введи число, моль/л',
     gradeSpec: numSpec(1.323, { relTol: 0.02, misconceptions: ['misc_inverted_feqv', 'misc_stoich_multiplier'] }),
     fullAnswer: 'C_н = 1,323 н; T = 0,06483 г/мл',
     workedSteps: [
@@ -389,7 +389,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D4-Задача 14',
     topicId: 'T2',
     askLabel: 'Масса буры во всей колбе 200 мл (г)',
-    placeholder: 'например: 0,9158 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(0.9158, { expectedUnit: 'г' }),
     fullAnswer: 'm = 0,9158 г',
     workedSteps: [
@@ -402,7 +402,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D5-Пример 4',
     topicId: 'T3',
     askLabel: 'Нормальная концентрация KMnO₄ (моль/л)',
-    placeholder: 'например: 0,0687',
+    placeholder: 'введи число, моль/л',
     gradeSpec: numSpec(0.0687, { relTol: 0.02 }),
     fullAnswer: 'C_н = 0,0687 н; T = 0,002171 г/мл',
     workedSteps: [
@@ -415,7 +415,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D5-Пример 5',
     topicId: 'T3',
     askLabel: 'Масса H₂O₂ в 200 мл раствора (г)',
-    placeholder: 'например: 0,6038 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(0.6038, { expectedUnit: 'г' }),
     fullAnswer: 'C_н(H₂O₂) = 0,1776 н; в 200 мл 0,6038 г',
     workedSteps: [
@@ -428,7 +428,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D5-Задача 8',
     topicId: 'T3',
     askLabel: 'Нормальная концентрация Na₂S₂O₃ (моль/л)',
-    placeholder: 'например: 0,02424',
+    placeholder: 'введи число, моль/л',
     gradeSpec: numSpec(0.02424, { relTol: 0.02 }),
     fullAnswer: 'C_н = 0,02424 н; T_крист = 0,00601 г/мл; T_безв = 0,00383 г/мл',
     workedSteps: [
@@ -441,7 +441,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D6-Рубежный контроль (2)',
     topicId: 'T3',
     askLabel: 'Объём 80% уксусной кислоты (мл)',
-    placeholder: 'например: 1,40 мл',
+    placeholder: 'введи число, мл',
     gradeSpec: numSpec(1.4, { expectedUnit: 'мл' }),
     fullAnswer: '1,40 мл 80% уксусной кислоты',
     workedSteps: [
@@ -454,7 +454,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
     id: 'W1-D6-Рубежный контроль (3)',
     topicId: 'T3',
     askLabel: 'Масса H₂SO₄ в 100 мл (г)',
-    placeholder: 'например: 0,4202 г',
+    placeholder: 'введи число, г',
     gradeSpec: numSpec(0.4202, { expectedUnit: 'г' }),
     fullAnswer: '0,4202 г',
     workedSteps: [
@@ -468,7 +468,7 @@ export const WEEK1_SPECS: Record<string, TaskGradeSpec> = {
 /** Реестр спецификаций для всех 33 экзаменационных задач PHOTO_TASKS_33 (ключ: `PT-{id}`). */
 export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
   'PT-1': {
-    id: 'PT-1', topicId: 'T7B', askLabel: 'Осмотическое давление π (атм)', placeholder: 'например: 7,82 атм',
+    id: 'PT-1', topicId: 'T7B', askLabel: 'Осмотическое давление π (атм)', placeholder: 'введи число, атм',
     gradeSpec: numSpec(7.82, { expectedIupac: pt1Iupac, expectedUnit: 'атм', misconceptions: ['misc_missing_i', 'celsius_instead_of_kelvin'] }),
     fullAnswer: '7,82 атм (физраствор NaCl изотоничен крови)',
     workedSteps: [
@@ -478,7 +478,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Не забыть i = 2 для NaCl', 'T = 37 + 273 = 310 К'],
   },
   'PT-2': {
-    id: 'PT-2', topicId: 'T8', askLabel: 'Объём 68% H₂SO₄ (мл)', placeholder: 'например: 0,225 мл',
+    id: 'PT-2', topicId: 'T8', askLabel: 'Объём 68% H₂SO₄ (мл)', placeholder: 'введи число, мл',
     gradeSpec: numSpec(0.225, { expectedUnit: 'мл', misconceptions: ['misc_stoich_multiplier'] }),
     fullAnswer: '0,225 мл',
     workedSteps: [
@@ -488,7 +488,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['C(H₂SO₄) = [H⁺]/2 = 0,005 М', 'Делить на ω = 0,68 и ρ = 1,6'],
   },
   'PT-3': {
-    id: 'PT-3', topicId: 'T7B', askLabel: 'Молярная масса M (г/моль)', placeholder: 'например: 100 г/моль',
+    id: 'PT-3', topicId: 'T7B', askLabel: 'Молярная масса M (г/моль)', placeholder: 'введи число, г/моль',
     gradeSpec: numSpec(pt3M, { expectedUnit: 'г/моль' }),
     fullAnswer: '100 г/моль',
     workedSteps: [
@@ -498,7 +498,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Перевести 5 г камфоры в 0,005 кг'],
   },
   'PT-4': {
-    id: 'PT-4', topicId: 'T9', askLabel: 'pH буферного раствора', placeholder: 'например: 5,06',
+    id: 'PT-4', topicId: 'T9', askLabel: 'pH буферного раствора', placeholder: 'введи значение pH',
     gradeSpec: numSpec(pt4pH, { expectedUnit: 'pH', misconceptions: ['misc_lg_vs_ln'] }),
     fullAnswer: 'pH = 5,06',
     workedSteps: [
@@ -507,7 +507,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Отношение соль/кислота, логарифм десятичный lg'],
   },
   'PT-5': {
-    id: 'PT-5', topicId: 'T7B', askLabel: 'Осмотическое давление 0,2 М NaCl (атм)', placeholder: 'например: 10,17 атм',
+    id: 'PT-5', topicId: 'T7B', askLabel: 'Осмотическое давление 0,2 М NaCl (атм)', placeholder: 'введи число, атм',
     gradeSpec: numSpec(10.17, { expectedIupac: pt5Pimu, expectedUnit: 'атм', misconceptions: ['misc_missing_i'] }),
     fullAnswer: '10,17 атм (гипертонический раствор → плазмолиз)',
     workedSteps: [
@@ -516,7 +516,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Сравнить с нормой крови 7,4–7,7 атм и указать «плазмолиз»'],
   },
   'PT-6': {
-    id: 'PT-6', topicId: 'EXT_CPLX', askLabel: 'Концентрация [Ag⁺] (моль/л)', placeholder: 'например: 1,4e-8',
+    id: 'PT-6', topicId: 'EXT_CPLX', askLabel: 'Концентрация [Ag⁺] (моль/л)', placeholder: 'число (формат a·10⁻ⁿ → ae-n)',
     gradeSpec: numSpec(1.4e-8, { expectedIupac: pt6Ag, relTol: 0.05, expectedUnit: 'моль/л' }),
     fullAnswer: '[Ag⁺] = 1,4·10⁻⁸ моль/л',
     workedSteps: [
@@ -526,7 +526,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Не забыть коэффициент 4 в 4x³ = x·(2x)²'],
   },
   'PT-7': {
-    id: 'PT-7', topicId: 'T8', askLabel: 'Объём 10% KOH (мл)', placeholder: 'например: 10,57 мл',
+    id: 'PT-7', topicId: 'T8', askLabel: 'Объём 10% KOH (мл)', placeholder: 'введи число, мл',
     gradeSpec: numSpec(10.57, { expectedUnit: 'мл' }),
     fullAnswer: '10,57 мл',
     workedSteps: [
@@ -536,7 +536,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['pOH = 14 − pH = 1 → C(KOH) = 0,1 М'],
   },
   'PT-8': {
-    id: 'PT-8', topicId: 'T7B', askLabel: 'Температура замерзания t_зам (°C)', placeholder: 'например: -1,86',
+    id: 'PT-8', topicId: 'T7B', askLabel: 'Температура замерзания t_зам (°C)', placeholder: 'введи число со знаком, °C',
     gradeSpec: numSpec(-1.86, { expectedIupac: pt8Tf }),
     fullAnswer: '−1,86 °C',
     workedSteps: [
@@ -546,7 +546,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Δt > 0, но t_зам = 0 − Δt < 0'],
   },
   'PT-9': {
-    id: 'PT-9', topicId: 'T7B', askLabel: 'Осмотическое давление (атм)', placeholder: 'например: 2,44 атм',
+    id: 'PT-9', topicId: 'T7B', askLabel: 'Осмотическое давление (атм)', placeholder: 'введи число, атм',
     gradeSpec: numSpec(2.44, { expectedIupac: pt9P, expectedUnit: 'атм' }),
     fullAnswer: '2,44 атм',
     workedSteps: [
@@ -556,7 +556,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['25 °C = 298 К'],
   },
   'PT-10': {
-    id: 'PT-10', topicId: 'EXT_CPLX', askLabel: 'Концентрация [CN⁻] (моль/л)', placeholder: 'например: 5,85e-9',
+    id: 'PT-10', topicId: 'EXT_CPLX', askLabel: 'Концентрация [CN⁻] (моль/л)', placeholder: 'число (формат a·10⁻ⁿ → ae-n)',
     gradeSpec: numSpec(5.85e-9, { expectedIupac: pt10CN, relTol: 0.05, expectedUnit: 'моль/л', misconceptions: ['misc_stoich_multiplier'] }),
     fullAnswer: '[CN⁻] = 2x = 5,85·10⁻⁹ моль/л',
     workedSteps: [
@@ -566,7 +566,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Не забыть умножить x на координационное число n = 2'],
   },
   'PT-11': {
-    id: 'PT-11', topicId: 'T9', askLabel: 'Соотношение C_соли / C_к-ты', placeholder: 'например: 1,55',
+    id: 'PT-11', topicId: 'T9', askLabel: 'Соотношение C_соли / C_к-ты', placeholder: 'введи отношение',
     gradeSpec: numSpec(1.55, { relTol: 0.03 }),
     fullAnswer: '1,55',
     workedSteps: [
@@ -575,7 +575,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['10^(pH − pKa), а не e^(pH − pKa)'],
   },
   'PT-12': {
-    id: 'PT-12', topicId: 'T6', askLabel: 'Константа равновесия K при 37 °C', placeholder: 'например: 4,37e-3',
+    id: 'PT-12', topicId: 'T6', askLabel: 'Константа равновесия K при 37 °C', placeholder: 'число (можно в формате ae-n)',
     gradeSpec: numSpec(4.37e-3, { expectedIupac: pt12K, relTol: 0.05, misconceptions: ['misc_lg_vs_ln', 'forgot_units_factor'] }),
     fullAnswer: 'K = 4,37·10⁻³',
     workedSteps: [
@@ -585,7 +585,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Если делил на 2,303RT — возводи 10^(lg K), а не e^(lg K)!'],
   },
   'PT-13': {
-    id: 'PT-13', topicId: 'T5', askLabel: 'Время распада 90% (сутки)', placeholder: 'например: 33,3',
+    id: 'PT-13', topicId: 'T5', askLabel: 'Время распада 90% (сутки)', placeholder: 'введи число, сутки',
     gradeSpec: numSpec(33.3, { expectedIupac: pt13t, relTol: 0.03 }),
     fullAnswer: '33,3 сут',
     workedSteps: [
@@ -594,7 +594,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Распад 90% означает остаток C/C₀ = 0,10'],
   },
   'PT-14': {
-    id: 'PT-14', topicId: 'EXT_CPLX', askLabel: 'Выберите комплекс с большей [CN⁻]', placeholder: '[Ag(CN)3]2-',
+    id: 'PT-14', topicId: 'EXT_CPLX', askLabel: 'Выберите комплекс с большей [CN⁻]', placeholder: 'выбери вариант выше',
     textChoices: { options: ['[Cu(CN)₂]⁻', '[Ag(CN)₃]²⁻'], correct: '[Ag(CN)₃]²⁻', acceptNormalized: ['[Ag(CN)3]2-', '[Ag(CN)₃]²⁻'] },
     fullAnswer: '[Ag(CN)₃]²⁻ (выше K_нест и больше координационное число n = 3)',
     workedSteps: [
@@ -603,7 +603,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Записать уравнения диссоциации обоих комплексов и сравнить x·(nx)ⁿ'],
   },
   'PT-15': {
-    id: 'PT-15', topicId: 'T9', askLabel: 'Масса CH₃COONa (г)', placeholder: 'например: 8,2 г',
+    id: 'PT-15', topicId: 'T9', askLabel: 'Масса CH₃COONa (г)', placeholder: 'введи число, г',
     gradeSpec: numSpec(8.2, { expectedUnit: 'г' }),
     fullAnswer: '8,2 г',
     workedSteps: [
@@ -613,7 +613,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['При pH = pKa молярности соли и кислоты равны'],
   },
   'PT-16': {
-    id: 'PT-16', topicId: 'T7B', askLabel: 'Температура замерзания t_зам (°C)', placeholder: 'например: -0,93',
+    id: 'PT-16', topicId: 'T7B', askLabel: 'Температура замерзания t_зам (°C)', placeholder: 'введи число со знаком, °C',
     gradeSpec: numSpec(-0.93, { expectedIupac: pt16Tf }),
     fullAnswer: '−0,93 °C',
     workedSteps: [
@@ -623,7 +623,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Умножить K_кр на реальную моляльность 0,5'],
   },
   'PT-17': {
-    id: 'PT-17', topicId: 'EXT_CPLX', askLabel: 'Концентрация [Ag⁺] (моль/л)', placeholder: 'например: 2,15e-3',
+    id: 'PT-17', topicId: 'EXT_CPLX', askLabel: 'Концентрация [Ag⁺] (моль/л)', placeholder: 'число (формат a·10⁻ⁿ → ae-n)',
     gradeSpec: numSpec(2.15e-3, { expectedIupac: pt17Ag, relTol: 0.05, expectedUnit: 'моль/л' }),
     fullAnswer: '[Ag⁺] = 2,15·10⁻³ моль/л',
     workedSteps: [
@@ -632,7 +632,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Внимательно читать «одномолярный» = 1,0 М'],
   },
   'PT-18': {
-    id: 'PT-18', topicId: 'T7B', askLabel: 'Температура кипения t_кип (°C)', placeholder: 'например: 100,312',
+    id: 'PT-18', topicId: 'T7B', askLabel: 'Температура кипения t_кип (°C)', placeholder: 'введи число, °C',
     gradeSpec: numSpec(100.312, { expectedIupac: pt18Tb, relTol: 0.005, absTol: 0.05, misconceptions: ['misc_missing_i'] }),
     fullAnswer: '100,312 °C',
     workedSteps: [
@@ -642,7 +642,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Для BaCl₂ изотонический коэффициент i = 3'],
   },
   'PT-19': {
-    id: 'PT-19', topicId: 'T8', askLabel: 'pH раствора бензойной кислоты', placeholder: 'например: 3,1',
+    id: 'PT-19', topicId: 'T8', askLabel: 'pH раствора бензойной кислоты', placeholder: 'введи значение pH',
     gradeSpec: numSpec(3.1, { expectedIupac: pt19pH, expectedUnit: 'pH' }),
     fullAnswer: 'pH = 3,1',
     workedSteps: [
@@ -651,7 +651,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Проверить α = 7,9% (граница 5–15%): точное решение тоже ≈ 3,1'],
   },
   'PT-20': {
-    id: 'PT-20', topicId: 'EXT_CPLX', askLabel: 'Концентрация [Ag⁺] (моль/л)', placeholder: 'например: 3,02e-8',
+    id: 'PT-20', topicId: 'EXT_CPLX', askLabel: 'Концентрация [Ag⁺] (моль/л)', placeholder: 'число (формат a·10⁻ⁿ → ae-n)',
     gradeSpec: numSpec(3.02e-8, { expectedIupac: pt20Ag, relTol: 0.05, expectedUnit: 'моль/л' }),
     fullAnswer: '[Ag⁺] = 3,02·10⁻⁸ моль/л',
     workedSteps: [
@@ -660,7 +660,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['4x³ = C·K_нест'],
   },
   'PT-21': {
-    id: 'PT-21', topicId: 'T7B', askLabel: 'Температура замерзания t_зам (°C)', placeholder: 'например: -0,967',
+    id: 'PT-21', topicId: 'T7B', askLabel: 'Температура замерзания t_зам (°C)', placeholder: 'введи число со знаком, °C',
     gradeSpec: numSpec(-0.967, { expectedIupac: pt21Tf, misconceptions: ['misc_missing_i'] }),
     fullAnswer: '−0,967 °C',
     workedSteps: [
@@ -670,7 +670,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Посчитать i = 1 + α(n−1) = 2,6'],
   },
   'PT-22': {
-    id: 'PT-22', topicId: 'T8', askLabel: 'Концентрация [OH⁻] (моль/л)', placeholder: 'например: 1e-12',
+    id: 'PT-22', topicId: 'T8', askLabel: 'Концентрация [OH⁻] (моль/л)', placeholder: 'число (формат a·10⁻ⁿ → ae-n)',
     gradeSpec: numSpec(1e-12, { relTol: 0.05, absTol: 1e-13, expectedUnit: 'моль/л' }),
     fullAnswer: 'pH = 2; [OH⁻] = 10⁻¹² моль/л',
     workedSteps: [
@@ -680,7 +680,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Довести ответ до [OH⁻], а не бросать на pOH'],
   },
   'PT-23': {
-    id: 'PT-23', topicId: 'T7B', askLabel: 'Осмотическое давление 1% глюкозы (атм)', placeholder: 'например: 1,41 атм',
+    id: 'PT-23', topicId: 'T7B', askLabel: 'Осмотическое давление 1% глюкозы (атм)', placeholder: 'введи число, атм',
     gradeSpec: numSpec(1.41, { expectedIupac: pt23P, expectedUnit: 'атм' }),
     fullAnswer: '1,41 атм (гипотонический раствор → гемолиз)',
     workedSteps: [
@@ -689,7 +689,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Сравнить с нормой 7,4–7,7 атм и указать «гипотонический / гемолиз»'],
   },
   'PT-24': {
-    id: 'PT-24', topicId: 'T4', askLabel: 'ΔH°обр(N₂O) (кДж/моль)', placeholder: 'например: 81,5 кДж/моль',
+    id: 'PT-24', topicId: 'T4', askLabel: 'ΔH°обр(N₂O) (кДж/моль)', placeholder: 'введи число со знаком, кДж/моль',
     gradeSpec: numSpec(81.5, { expectedUnit: 'кДж/моль', misconceptions: ['misc_stoich_multiplier'] }),
     fullAnswer: '+81,5 кДж/моль',
     workedSteps: [
@@ -699,7 +699,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Разделить на коэффициент 2 перед N₂O'],
   },
   'PT-25': {
-    id: 'PT-25', topicId: 'T7B', askLabel: 'Температура замерзания t_зам (°C)', placeholder: 'например: -4,185',
+    id: 'PT-25', topicId: 'T7B', askLabel: 'Температура замерзания t_зам (°C)', placeholder: 'введи число со знаком, °C',
     gradeSpec: numSpec(-4.185, { expectedIupac: pt25Tf, misconceptions: ['misc_missing_i'] }),
     fullAnswer: '−4,185 °C',
     workedSteps: [
@@ -709,7 +709,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Различать Δt_зам (>0) и саму температуру t_зам (<0)'],
   },
   'PT-26': {
-    id: 'PT-26', topicId: 'T4', askLabel: 'Какие оксиды восстанавливаются водородом?', placeholder: 'CuO и PbO',
+    id: 'PT-26', topicId: 'T4', askLabel: 'Какие оксиды восстанавливаются водородом?', placeholder: 'выбери вариант выше',
     textChoices: { options: ['Только CuO', 'CuO и PbO', 'CuO, PbO и MnO'], correct: 'CuO и PbO', acceptNormalized: ['CuO и PbO', 'CuO, PbO'] },
     fullAnswer: 'CuO и PbO (для них ΔG реакции < 0)',
     workedSteps: [
@@ -718,7 +718,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Сравнивать ΔG°(H₂O) = −237,2 с каждым оксидом отдельно'],
   },
   'PT-27': {
-    id: 'PT-27', topicId: 'T8', askLabel: 'Объём 40% NaOH (мл)', placeholder: 'например: 0,391 мл',
+    id: 'PT-27', topicId: 'T8', askLabel: 'Объём 40% NaOH (мл)', placeholder: 'введи число, мл',
     gradeSpec: numSpec(0.391, { expectedUnit: 'мл' }),
     fullAnswer: '0,391 мл',
     workedSteps: [
@@ -728,7 +728,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['pH = 12 → pOH = 2 → [OH⁻] = 0,01 М'],
   },
   'PT-28': {
-    id: 'PT-28', topicId: 'T7B', askLabel: 'Осмотическое давление 5% NaCl (атм)', placeholder: 'например: 42,1 атм',
+    id: 'PT-28', topicId: 'T7B', askLabel: 'Осмотическое давление 5% NaCl (атм)', placeholder: 'введи число, атм',
     gradeSpec: numSpec(42.1, { expectedIupac: pt28P, expectedUnit: 'атм', misconceptions: ['misc_missing_i'] }),
     fullAnswer: '42,1 атм (резко гипертонический → плазмолиз)',
     workedSteps: [
@@ -738,7 +738,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Учесть плотность 1,02 и i = 1,9'],
   },
   'PT-29': {
-    id: 'PT-29', topicId: 'EXT_CPLX', askLabel: 'Концентрация [Ag⁺] (моль/л)', placeholder: 'например: 2,4e-8',
+    id: 'PT-29', topicId: 'EXT_CPLX', askLabel: 'Концентрация [Ag⁺] (моль/л)', placeholder: 'число (формат a·10⁻ⁿ → ae-n)',
     gradeSpec: numSpec(2.4e-8, { expectedIupac: pt29Ag, relTol: 0.05, expectedUnit: 'моль/л' }),
     fullAnswer: '[Ag⁺] = 2,4·10⁻⁸ моль/л',
     workedSteps: [
@@ -747,7 +747,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Возвести концентрацию избытка NH₃ (0,5) в квадрат!'],
   },
   'PT-30': {
-    id: 'PT-30', topicId: 'T5', askLabel: 'Время распада 90% ¹³¹I (сутки)', placeholder: 'например: 26,6',
+    id: 'PT-30', topicId: 'T5', askLabel: 'Время распада 90% ¹³¹I (сутки)', placeholder: 'введи число, сутки',
     gradeSpec: numSpec(26.6, { expectedIupac: pt30t, relTol: 0.03 }),
     fullAnswer: '26,6 сут',
     workedSteps: [
@@ -756,7 +756,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['90% распалось = 10% осталось (отношение C₀/C = 10)'],
   },
   'PT-31': {
-    id: 'PT-31', topicId: 'T4', askLabel: 'ΔH° брожения глюкозы (кДж/моль)', placeholder: 'например: -68,49 кДж/моль',
+    id: 'PT-31', topicId: 'T4', askLabel: 'ΔH° брожения глюкозы (кДж/моль)', placeholder: 'введи число со знаком, кДж/моль',
     gradeSpec: numSpec(-68.49, { expectedUnit: 'кДж/моль', misconceptions: ['misc_stoich_multiplier'] }),
     fullAnswer: '−68,49 кДж/моль',
     workedSteps: [
@@ -766,7 +766,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Для теплот СГОРАНИЯ: реагенты минус продукты (наоборот от ΔH_обр!)'],
   },
   'PT-32': {
-    id: 'PT-32', topicId: 'T5', askLabel: 'Во сколько раз ускорится реакция', placeholder: 'например: 1,95e11',
+    id: 'PT-32', topicId: 'T5', askLabel: 'Во сколько раз ускорится реакция', placeholder: 'число (можно в формате ae+n)',
     gradeSpec: numSpec(1.95e11, { expectedIupac: pt32Cat, relTol: 0.08, misconceptions: ['forgot_units_factor', 'celsius_instead_of_kelvin'] }),
     fullAnswer: '1,95·10¹¹ раз (e²⁶ при 310 К)',
     workedSteps: [
@@ -776,7 +776,7 @@ export const PHOTO_TASK_SPECS: Record<string, TaskGradeSpec> = {
     paperChecklist: ['Перевести ΔEa в Дж/моль (×1000)', 'Подставить 310 К (37 °C), а не 298 К'],
   },
   'PT-33': {
-    id: 'PT-33', topicId: 'T9', askLabel: 'pH аммиачного буфера', placeholder: 'например: 8,55',
+    id: 'PT-33', topicId: 'T9', askLabel: 'pH аммиачного буфера', placeholder: 'введи значение pH',
     gradeSpec: numSpec(8.546, { expectedUnit: 'pH', misconceptions: ['misc_lg_vs_ln'] }),
     fullAnswer: 'pH = 8,546',
     workedSteps: [
