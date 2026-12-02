@@ -187,11 +187,21 @@ export function Day34TunnelScript({
   onPrevDay,
   onNextDay,
   seamlessTransition = false,
+  initialScreenIdx,
 }: {
   day: 3 | 4;
   onPrevDay: () => void;
   onNextDay: () => void;
   seamlessTransition?: boolean;
+  initialScreenIdx?: number;
+  onSelectDay?: (targetDay: number) => void;
+  onJumpToDayStep?: (
+    targetDay: number,
+    targetScreenIdx: number,
+    from?: { day: number; screenIdx: number; label: string },
+  ) => void;
+  returnContext?: { day: number; screenIdx: number; label: string } | null;
+  onReturnBack?: () => void;
 }) {
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
@@ -204,7 +214,7 @@ export function Day34TunnelScript({
   );
   const bridgeCopy = useMemo(() => getDayBridgeCopy(day), [day]);
 
-  const [screenIdx, setScreenIdx] = useState(0);
+  const [screenIdx, setScreenIdx] = useState(initialScreenIdx ?? 0);
   const [maxReachedIdx, setMaxReachedIdx] = useState(0);
   const [toolsOpen, setToolsOpen] = useState(false);
 

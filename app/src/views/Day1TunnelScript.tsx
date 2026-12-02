@@ -128,14 +128,24 @@ const GRADES: { g: Grade; label: string; sub: string; color: string }[] = [
 export function Day1TunnelScript({
   onOpenDay2,
   seamlessTransition = false,
+  initialScreenIdx,
 }: {
   onOpenDay2: () => void;
   seamlessTransition?: boolean;
+  initialScreenIdx?: number;
+  onSelectDay?: (targetDay: number) => void;
+  onJumpToDayStep?: (
+    targetDay: number,
+    targetScreenIdx: number,
+    from?: { day: number; screenIdx: number; label: string },
+  ) => void;
+  returnContext?: { day: number; screenIdx: number; label: string } | null;
+  onReturnBack?: () => void;
 }) {
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
 
-  const [screenIdx, setScreenIdx] = useState(0);
+  const [screenIdx, setScreenIdx] = useState(initialScreenIdx ?? 0);
   const [maxReachedIdx, setMaxReachedIdx] = useState(0);
   const [toolsOpen, setToolsOpen] = useState(false);
 

@@ -25,6 +25,7 @@ export function TunnelEntryView({
   onStartTopic: (topicId: string) => void;
   onPrevDay?: () => void;
   seamlessTransition?: boolean;
+  onSelectDay?: (targetDay: number) => void;
 }) {
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
