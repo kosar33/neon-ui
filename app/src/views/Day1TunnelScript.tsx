@@ -19,10 +19,18 @@ import {
 } from '../state/sessionGreeting';
 import { settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
+import {
+  applyLockedChoice,
+  INITIAL_DAY1,
+  resolveInitialScreenIdx,
+  tunnelHistoryActions,
+  tunnelHistoryStore,
+} from '../state/tunnelHistory';
 import { BalanceBeamSVG } from '../ui/BalanceBeamSVG';
 import { ChemFormula } from '../ui/ChemFormula';
+import { DayPickerButton } from '../ui/DayPickerButton';
 import { DuetEntryStage } from '../ui/DuetEntryStage';
-import { MemorySymbol } from '../ui/MemorySymbol';
+import { InteractiveFormula } from '../ui/InteractiveFormula';
 import { ParticleSimCanvas } from '../ui/ParticleSimCanvas';
 import { StuckLadderTask, type StuckLadderSpec } from '../ui/StuckLadderTask';
 import { ToolsDrawer } from '../ui/ToolsDrawer';
@@ -129,6 +137,9 @@ export function Day1TunnelScript({
   onOpenDay2,
   seamlessTransition = false,
   initialScreenIdx,
+  onSelectDay,
+  returnContext = null,
+  onReturnBack,
 }: {
   onOpenDay2: () => void;
   seamlessTransition?: boolean;
@@ -144,16 +155,35 @@ export function Day1TunnelScript({
 }) {
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
+  const savedInit = useMemo(() => tunnelHistoryStore.get().day1, []);
+  const alreadyCompletedInProgress =
+    progress.done.includes('day1-tunnel-complete') || Boolean(progress.reviewedByDay['1:T1']);
 
-  const [screenIdx, setScreenIdx] = useState(initialScreenIdx ?? 0);
-  const [maxReachedIdx, setMaxReachedIdx] = useState(0);
+  const [completed, setCompleted] = useState(savedInit.completed || alreadyCompletedInProgress);
+  const [screenIdx, setScreenIdx] = useState(() =>
+    resolveInitialScreenIdx({
+      requestedIdx: initialScreenIdx,
+      savedScreenIdx: savedInit.screenIdx,
+      maxReachedIdx: savedInit.maxReachedIdx,
+      completed: savedInit.completed || alreadyCompletedInProgress,
+      maxIdx: DAY1_SCREENS.length - 1,
+    }),
+  );
+  const [maxReachedIdx, setMaxReachedIdx] = useState(() =>
+    Math.max(
+      savedInit.maxReachedIdx,
+      savedInit.completed || alreadyCompletedInProgress ? DAY1_SCREENS.length - 1 : 0,
+      initialScreenIdx ?? 0,
+    ),
+  );
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [resetNonce, setResetNonce] = useState(0);
 
-  // Экран 1 (POE кристаллогидрат)
-  const [jarGuess, setJarGuess] = useState<'exact' | 'stronger' | 'weaker' | null>(null);
+  // Экран 1 (POE кристаллогидрат — заблокированный выбор)
+  const [jarGuess, setJarGuess] = useState<'exact' | 'stronger' | 'weaker' | null>(savedInit.jarGuess);
 
   // Экран 2 (Ползунок доводки кристаллогидрата: 10.0 → 25.0 г)
-  const [grams, setGrams] = useState(10.0);
+  const [grams, setGrams] = useState(savedInit.grams);
   const saltGrams = (grams * 111) / 219;
   const waterAdded = Math.max(0, 100 - grams);
   const omegaPct = saltGrams; // в 100 г раствора масса соли в граммах численно равна %
@@ -162,15 +192,15 @@ export function Day1TunnelScript({
   const isMintTarget = roundedOmegaPct === 10.0;
   const isNarrow = typeof window !== 'undefined' && window.innerWidth < 520;
 
-  // Экран 3 (POE плотность)
-  const [densityGuess, setDensityGuess] = useState<'equal' | 'more' | 'less' | null>(null);
+  // Экран 3 (POE плотность — заблокированный выбор)
+  const [densityGuess, setDensityGuess] = useState<'equal' | 'more' | 'less' | null>(savedInit.densityGuess);
 
   // Экран 4 (Задача №19)
-  const [task19Solved, setTask19Solved] = useState(false);
+  const [task19Solved, setTask19Solved] = useState(savedInit.task19Solved);
 
-  // Экран 5 (Нагрев колбы + сухая ловушка моляльности)
-  const [tempC, setTempC] = useState(20);
-  const [molalityPick, setMolalityPick] = useState<'1.25' | '0.75' | '1.00' | null>(null);
+  // Экран 5 (Нагрев колбы + сухая ловушка моляльности — заблокированный выбор)
+  const [tempC, setTempC] = useState(savedInit.tempC);
+  const [molalityPick, setMolalityPick] = useState<'1.25' | '0.75' | '1.00' | null>(savedInit.molalityPick);
 
   // Экран 6 (FSRS-6 идемпотентный итог)
   const reviewKey = `${progress.day}:T1`;
@@ -186,6 +216,21 @@ export function Day1TunnelScript({
     [seamlessTransition],
   );
   const bridgeCopy = useMemo(() => getDayBridgeCopy(1), []);
+
+  // Сохраняем историю прохождения Дня 1 в localStorage
+  useEffect(() => {
+    tunnelHistoryActions.patchDay1({
+      screenIdx,
+      maxReachedIdx,
+      completed,
+      jarGuess,
+      grams,
+      densityGuess,
+      task19Solved,
+      tempC,
+      molalityPick,
+    });
+  }, [screenIdx, maxReachedIdx, completed, jarGuess, grams, densityGuess, task19Solved, tempC, molalityPick]);
 
   // Фиксируем показ приветствия спустя 1,2 с (чтобы React StrictMode не сбил самый первый заход)
   useEffect(() => {
@@ -205,6 +250,29 @@ export function Day1TunnelScript({
     const clamped = Math.max(0, Math.min(DAY1_SCREENS.length - 1, idx));
     setScreenIdx(clamped);
     setMaxReachedIdx((m) => Math.max(m, clamped));
+    if (clamped === DAY1_SCREENS.length - 1) {
+      setCompleted(true);
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const handleSelectDay = (targetDay: number) => {
+    if (onSelectDay) onSelectDay(targetDay);
+    else progressActions.setDay(targetDay);
+  };
+
+  const handleResetDay = () => {
+    tunnelHistoryActions.resetDay(1);
+    setCompleted(false);
+    setJarGuess(INITIAL_DAY1.jarGuess);
+    setGrams(INITIAL_DAY1.grams);
+    setDensityGuess(INITIAL_DAY1.densityGuess);
+    setTask19Solved(INITIAL_DAY1.task19Solved);
+    setTempC(INITIAL_DAY1.tempC);
+    setMolalityPick(INITIAL_DAY1.molalityPick);
+    setScreenIdx(1);
+    setMaxReachedIdx(1);
+    setResetNonce((n) => n + 1);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
@@ -224,6 +292,7 @@ export function Day1TunnelScript({
       reviewRecord: out.reviewRecord,
     });
     progressActions.markDone('day1-tunnel-complete', 10);
+    setCompleted(true);
   };
 
   // ── ЭКРАН 0: OpenAI / Claude Duet хореография на тёмном #0b0b0f ──────────
@@ -247,12 +316,12 @@ export function Day1TunnelScript({
           jumpTo(1);
         }}
         header={
-          <header className="flex items-center justify-between gap-3 px-5 py-4 max-w-3xl w-full mx-auto">
+          <header className="flex items-center justify-between gap-3 px-5 py-4 max-w-4xl w-full mx-auto">
             <div
-              className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-semibold tracking-wide num"
+              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold tracking-wide num"
               style={{ color: 'rgba(240, 239, 233, 0.72)' }}
             >
-              <span>День 1 из 46</span>
+              <DayPickerButton currentDay={1} onSelectDay={handleSelectDay} heroVariant />
               <span aria-hidden="true" style={{ opacity: 0.4 }}>·</span>
               <span style={{ color: '#2de0c3' }} title={`Дата экзамена: ${countdown.dateShortRu}`}>
                 {countdown.compactBadge}
@@ -291,22 +360,25 @@ export function Day1TunnelScript({
           <button
             type="button"
             className="btn btn-sm btn-ghost shrink-0"
+            disabled={completed && screenIdx <= 1}
             onClick={() => jumpTo(screenIdx - 1)}
             aria-label="Вернуться на предыдущий шаг"
           >
             ← Назад
           </button>
 
-          {/* Кликабельный тонкий прогресс-трекер: можно вернуться на любой пройденный шаг */}
+          {/* Кликабельный переключатель дня + тонкий прогресс-трекер по всем пройденным шагам */}
           <div className="flex-1 flex flex-col items-center gap-1 min-w-0">
-            <div className="text-[11px] font-semibold lab-muted num">
-              День 1 / 46 · {screen.label}
-            </div>
+            <DayPickerButton
+              currentDay={1}
+              label={`День 1 / 46 · ${screen.label}`}
+              onSelectDay={handleSelectDay}
+            />
             <div className="lesson-segments w-full" role="tablist" aria-label="Шаги Дня 1">
               {DAY1_SCREENS.slice(1).map((s, i) => {
                 const idx = i + 1;
                 const state = idx < screenIdx ? 'done' : idx === screenIdx ? 'current' : 'todo';
-                const canClick = idx <= maxReachedIdx || idx <= screenIdx;
+                const canClick = completed || idx <= maxReachedIdx || idx <= screenIdx;
                 return (
                   <button
                     key={s.id}
@@ -334,6 +406,25 @@ export function Day1TunnelScript({
       </header>
 
       <main className="lesson-stage space-y-6">
+        {returnContext && onReturnBack && (
+          <div className="card-tint-ct flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <span>Ты перешёл из формулы, чтобы освежить понятие.</span>
+            <button type="button" className="btn btn-sm btn-primary shrink-0" onClick={onReturnBack}>
+              ← Вернуться: {returnContext.label}
+            </button>
+          </div>
+        )}
+
+        {!returnContext && completed && (
+          <div className="card-subtle flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <span className="lab-muted">
+              <strong style={{ color: 'var(--ct)' }}>День 1 пройден</strong> · листаешь сохранённые решения по полоске шагов сверху
+            </span>
+            <button type="button" className="btn btn-sm btn-ghost shrink-0" onClick={handleResetDay}>
+              Пройти заново
+            </button>
+          </div>
+        )}
         {/* ── ЭКРАН 1: POE (Предсказание — две банки соли) ── */}
         {screen.id === '1' && (
           <section className="space-y-6 kinetic-beat">
@@ -364,16 +455,50 @@ export function Day1TunnelScript({
                   { id: 'exact' as const, label: 'Ровно 10%' },
                   { id: 'stronger' as const, label: 'Крепче 10%' },
                   { id: 'weaker' as const, label: 'Слабее 10%' },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`btn btn-lg ${jarGuess === opt.id ? 'btn-primary' : ''}`}
-                    onClick={() => setJarGuess(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                ].map((opt) => {
+                  const locked = jarGuess !== null;
+                  const chosen = jarGuess === opt.id;
+                  const isRight = opt.id === 'weaker';
+                  let border: string | undefined;
+                  let bg: string | undefined;
+                  if (locked) {
+                    if (isRight) {
+                      border = 'var(--ct)';
+                      bg = 'var(--ct-soft)';
+                    } else if (chosen) {
+                      border = 'var(--bad)';
+                      bg = 'var(--bad-soft)';
+                    }
+                  }
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={locked}
+                      data-choice-locked={locked ? 'true' : 'false'}
+                      data-chosen={chosen ? 'true' : 'false'}
+                      className="btn btn-lg flex-col gap-0.5 py-2.5 h-auto"
+                      style={{
+                        borderColor: border,
+                        background: bg,
+                        opacity: locked && !chosen && !isRight ? 0.5 : 1,
+                      }}
+                      onClick={() => setJarGuess((prev) => applyLockedChoice(prev, opt.id))}
+                    >
+                      <span>{opt.label}</span>
+                      {locked && chosen && (
+                        <span className="text-[11px] font-semibold" style={{ color: isRight ? 'var(--ct)' : 'var(--bad)' }}>
+                          {isRight ? 'Твой выбор · верно ✓' : 'Твой выбор'}
+                        </span>
+                      )}
+                      {locked && !chosen && isRight && (
+                        <span className="text-[11px] font-semibold" style={{ color: 'var(--ct)' }}>
+                          Верный ответ
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
               {jarGuess && (
@@ -520,15 +645,104 @@ export function Day1TunnelScript({
                 </p>
               </div>
 
-              <div className="card-subtle space-y-2.5 katex-display-wrap">
-                <ChemFormula
-                  tex={String.raw`m_{\text{крист}} = m_{\text{соли}} \cdot \frac{M_{\text{крист}}}{M_{\text{безв}}}`}
-                  display
+              <div className="card-subtle space-y-4">
+                <InteractiveFormula
+                  parts={[
+                    {
+                      kind: 'token',
+                      token: {
+                        id: 'm_cryst',
+                        tex: String.raw`m_{\text{крист}}`,
+                        label: 'Масса навески кристаллогидрата (г)',
+                        explanation:
+                          'Сколько граммов кристаллов CaCl₂·6H₂O нужно отвесить на весах, чтобы внутри них оказалось ровно 10 г чистой соли (19,7 г).',
+                        sourceLabel: 'Опыт со стаканом (ползунок)',
+                        onJump: () => jumpTo(2),
+                      },
+                    },
+                    { kind: 'op', text: '=' },
+                    {
+                      kind: 'token',
+                      token: {
+                        id: 'm_salt',
+                        tex: String.raw`m_{\text{соли}}`,
+                        label: 'Масса чистой безводной соли (г)',
+                        explanation:
+                          'Сколько граммов чистой соли CaCl₂ должно попасть в раствор (для 100 г 10%-го раствора — ровно 10 г).',
+                      },
+                    },
+                    { kind: 'op', text: '·' },
+                    {
+                      kind: 'frac',
+                      num: [
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'M_cryst',
+                            tex: String.raw`M_{\text{крист}}`,
+                            label: 'Молярная масса кристаллогидрата (г/моль)',
+                            explanation:
+                              'Вес одной коробки-моль кристаллов вместе с 6 прилипшими молекулами воды: 111 + 6·18 = 219 г/моль.',
+                          },
+                        },
+                      ],
+                      den: [
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'M_anhyd',
+                            tex: String.raw`M_{\text{безв}}`,
+                            label: 'Молярная масса сухой соли (г/моль)',
+                            explanation:
+                              'Вес одной коробки-моль безводного CaCl₂ без воды: 40 + 2·35,5 = 111 г/моль.',
+                          },
+                        },
+                      ],
+                    },
+                  ]}
                 />
-                <ChemFormula
-                  tex={String.raw`m_{\text{воды долить}} = m_{\text{р-ра}} - m_{\text{крист}}`}
-                  display
-                />
+
+                <div className="pt-2 border-t border-[var(--bd)]">
+                  <InteractiveFormula
+                    caption="И сколько чистой воды долить до нужной массы раствора:"
+                    parts={[
+                      {
+                        kind: 'token',
+                        token: {
+                          id: 'm_water_add',
+                          tex: String.raw`m_{\text{воды долить}}`,
+                          label: 'Масса добавляемой воды (г)',
+                          explanation:
+                            'Поскольку часть воды уже сидит внутри кристаллов (9,7 г), доливаем меньше 90 г — всего 80,3 г.',
+                          sourceLabel: 'Опыт со стаканом',
+                          onJump: () => jumpTo(2),
+                        },
+                      },
+                      { kind: 'op', text: '=' },
+                      {
+                        kind: 'token',
+                        token: {
+                          id: 'm_sol',
+                          tex: String.raw`m_{\text{р-ра}}`,
+                          label: 'Общая масса готового раствора (г)',
+                          explanation: 'Целевая масса раствора по рецепту врача — 100 г.',
+                        },
+                      },
+                      { kind: 'op', text: '−' },
+                      {
+                        kind: 'token',
+                        token: {
+                          id: 'm_cryst_2',
+                          tex: String.raw`m_{\text{крист}}`,
+                          label: 'Масса навески кристаллогидрата (г)',
+                          explanation: 'Вся навеска из Банки Б (соль + запертая в ней вода) = 19,7 г.',
+                          sourceLabel: 'Опыт со стаканом',
+                          onJump: () => jumpTo(2),
+                        },
+                      },
+                    ]}
+                  />
+                </div>
               </div>
 
               <div className="card-tint-ct flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -565,21 +779,55 @@ export function Day1TunnelScript({
             <BalanceBeamSVG mode="density" revealed={Boolean(densityGuess)} />
 
             <div className="card space-y-3.5">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {[
                   { id: 'equal' as const, label: '1000 г' },
                   { id: 'more' as const, label: 'Больше 1000 г' },
                   { id: 'less' as const, label: 'Меньше 1000 г' },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`btn ${densityGuess === opt.id ? 'btn-primary' : ''}`}
-                    onClick={() => setDensityGuess(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                ].map((opt) => {
+                  const locked = densityGuess !== null;
+                  const chosen = densityGuess === opt.id;
+                  const isRight = opt.id === 'more';
+                  let border: string | undefined;
+                  let bg: string | undefined;
+                  if (locked) {
+                    if (isRight) {
+                      border = 'var(--ct)';
+                      bg = 'var(--ct-soft)';
+                    } else if (chosen) {
+                      border = 'var(--bad)';
+                      bg = 'var(--bad-soft)';
+                    }
+                  }
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={locked}
+                      data-choice-locked={locked ? 'true' : 'false'}
+                      data-chosen={chosen ? 'true' : 'false'}
+                      className="btn btn-lg flex-col gap-0.5 py-2.5 h-auto"
+                      style={{
+                        borderColor: border,
+                        background: bg,
+                        opacity: locked && !chosen && !isRight ? 0.5 : 1,
+                      }}
+                      onClick={() => setDensityGuess((prev) => applyLockedChoice(prev, opt.id))}
+                    >
+                      <span>{opt.label}</span>
+                      {locked && chosen && (
+                        <span className="text-[11px] font-semibold" style={{ color: isRight ? 'var(--ct)' : 'var(--bad)' }}>
+                          {isRight ? 'Твой выбор · верно ✓' : 'Твой выбор'}
+                        </span>
+                      )}
+                      {locked && !chosen && isRight && (
+                        <span className="text-[11px] font-semibold" style={{ color: 'var(--ct)' }}>
+                          Верный ответ
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
               {densityGuess && (
@@ -616,48 +864,107 @@ export function Day1TunnelScript({
               ariaLabel="Сравнение плотности 1 л чистой воды (1000 г) и 1 л 10% H2SO4 (1080 г)"
             />
 
-            {/* Расшифровка 4 букв + Анти-Google ссылки на m и M */}
+            {/* Расшифровка 4 букв + интерактивная формула, где каждый объект кликабелен */}
             <div className="card space-y-4">
-              <div className="text-sm font-semibold">
-                Расшифровка каждой буквы перед формулой (клик по знакомой букве вернёт в опыт, где мы её ввели):
+              <div className="text-sm sm:text-base font-semibold">
+                Расшифровка каждой буквы (а в формуле ниже можно нажать прямо на любую букву или число):
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
-                <div className="card-subtle">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm sm:text-[15px]">
+                <div className="card-subtle p-3.5 sm:p-4">
                   <strong><ChemFormula tex="\rho" /></strong> (ро) — плотность: сколько граммов весит 1 мл раствора (<strong>1,08 г/мл</strong>).
                 </div>
-                <div className="card-subtle">
+                <div className="card-subtle p-3.5 sm:p-4">
                   <strong><ChemFormula tex="\omega" /></strong> (омега) — массовая доля в долях единицы (<strong>10% = 0,10</strong>).
                 </div>
-                <div className="card-subtle">
+                <div className="card-subtle p-3.5 sm:p-4">
                   <strong><ChemFormula tex="n" /></strong> — число «коробок-моль» вещества:{' '}
                   <ChemFormula tex="n = m / M" />.
                 </div>
-                <div className="card-subtle">
+                <div className="card-subtle p-3.5 sm:p-4">
                   <strong><ChemFormula tex="C" /></strong> — молярность: сколько моль растворено в <strong>1 литре</strong> раствора (моль/л).
                 </div>
               </div>
 
-              <div className="card-subtle space-y-2 katex-display-wrap">
-                <ChemFormula tex={String.raw`C = \frac{1000 \cdot \rho \cdot \omega}{M}`} display />
-                <div className="flex flex-wrap items-center gap-2 text-xs lab-muted pt-1">
-                  <span>Знакомые буквы из прошлых шагов:</span>
-                  <MemorySymbol
-                    tex="m"
-                    introducedInLabel="Буквы m и M (опыт со стаканом)"
-                    onJumpBack={() => jumpTo(3)}
-                  />
-                  <MemorySymbol
-                    tex="M"
-                    introducedInLabel="Буквы m и M (опыт со стаканом)"
-                    onJumpBack={() => jumpTo(3)}
-                  />
-                </div>
+              <div className="card-subtle p-4 sm:p-5">
+                <InteractiveFormula
+                  parts={[
+                    {
+                      kind: 'token',
+                      token: {
+                        id: 'C',
+                        tex: 'C',
+                        label: 'Молярная концентрация (моль/л)',
+                        explanation:
+                          'Сколько коробок-моль чистого вещества содержится ровно в 1 литре (1000 мл) раствора.',
+                      },
+                    },
+                    { kind: 'op', text: '=' },
+                    {
+                      kind: 'frac',
+                      num: [
+                        {
+                          kind: 'token',
+                          token: {
+                            id: '1000',
+                            tex: '1000',
+                            label: 'Перевод миллилитров в 1 литр (мл/л)',
+                            explanation:
+                              'Плотность ρ даётся в граммах на 1 миллилитр, а молярность C считают на 1 литр. Поэтому 1000 · ρ — это масса целого литра раствора в граммах.',
+                            sourceLabel: 'Опыт «Вес 1 литра»',
+                            onJump: () => jumpTo(4),
+                          },
+                        },
+                        { kind: 'op', text: '·' },
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'rho',
+                            tex: String.raw`\rho`,
+                            label: 'Плотность раствора (г/мл)',
+                            explanation:
+                              'Сколько граммов весит 1 миллилитр раствора. У воды ρ = 1,00 г/мл, у 40%-й H₃PO₄ плотность выше — 1,25 г/мл.',
+                            sourceLabel: 'Опыт «Вес 1 литра»',
+                            onJump: () => jumpTo(4),
+                          },
+                        },
+                        { kind: 'op', text: '·' },
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'omega',
+                            tex: String.raw`\omega`,
+                            label: 'Массовая доля вещества (в долях от 1)',
+                            explanation:
+                              'Какая часть массы раствора приходится на чистое вещество: 40% записываем как 0,40. Произведение 1000 · ρ · ω даёт граммы чистого вещества в 1 литре.',
+                            sourceLabel: 'Опыт со стаканом (%)',
+                            onJump: () => jumpTo(2),
+                          },
+                        },
+                      ],
+                      den: [
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'M',
+                            tex: 'M',
+                            label: 'Молярная масса вещества (г/моль)',
+                            explanation:
+                              'Вес одной стандартной «коробки-моль» вещества из таблицы (для H₃PO₄ это 98 г/моль). Делим граммы в 1 л на M — получаем число моль!',
+                            sourceLabel: 'Буквы m и M',
+                            onJump: () => jumpTo(3),
+                          },
+                        },
+                      ],
+                    },
+                  ]}
+                />
               </div>
             </div>
 
             {/* Боевая задача №19 + 3-шаговая лесенка + близнец */}
             <StuckLadderTask
+              key={`task19-${resetNonce}`}
               spec={TASK19_SPEC}
               onMastered={() => {
                 setTask19Solved(true);
@@ -720,28 +1027,60 @@ export function Day1TunnelScript({
                 className="w-full accent-[var(--co)] cursor-pointer"
               />
 
-              <div className="card-subtle space-y-2 katex-display-wrap">
-                <div className="text-xs lab-muted">
+              <div className="card-subtle p-4 sm:p-5 space-y-3">
+                <div className="text-xs sm:text-sm lab-muted">
                   Поэтому для точных расчётов в медицине и при нагревании вводят моляльность — число <strong>моль</strong> на 1 кг чистой воды:
                 </div>
-                <ChemFormula tex={String.raw`C_m = \frac{n}{m_{\text{воды (кг)}}}`} display />
-                <div className="flex flex-wrap items-center gap-2 text-xs lab-muted pt-1">
-                  <span>Вспомнить шаг:</span>
-                  <MemorySymbol
-                    tex="n"
-                    introducedInLabel="Плотность и Задача №19"
-                    onJumpBack={() => jumpTo(5)}
-                  />
-                  <MemorySymbol
-                    tex="m"
-                    introducedInLabel="Буквы m и M (опыт со стаканом)"
-                    onJumpBack={() => jumpTo(3)}
-                  />
-                </div>
+                <InteractiveFormula
+                  parts={[
+                    {
+                      kind: 'token',
+                      token: {
+                        id: 'Cm',
+                        tex: 'C_m',
+                        label: 'Моляльность раствора (моль/кг)',
+                        explanation:
+                          'Число моль растворённого вещества на 1 килограмм чистого растворителя (воды). Не зависит от температуры, потому что масса воды не расширяется при нагреве.',
+                      },
+                    },
+                    { kind: 'op', text: '=' },
+                    {
+                      kind: 'frac',
+                      num: [
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'n_mol',
+                            tex: 'n',
+                            label: 'Количество вещества (моль)',
+                            explanation:
+                              'Число коробок-моль чистого вещества: n = m / M. В Задаче №19 это 500 / 98 = 5,102 моль.',
+                            sourceLabel: 'Плотность и Задача №19',
+                            onJump: () => jumpTo(5),
+                          },
+                        },
+                      ],
+                      den: [
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'm_water_kg',
+                            tex: String.raw`m_{\text{воды (кг)}}`,
+                            label: 'Масса только чистой воды (в килограммах!)',
+                            explanation:
+                              'Главная ловушка: берётся НЕ масса всего раствора, а именно масса чистой воды (m_р-ра − m_вещества), переведённая в килограммы.',
+                            sourceLabel: 'Буквы m и M',
+                            onJump: () => jumpTo(3),
+                          },
+                        },
+                      ],
+                    },
+                  ]}
+                />
               </div>
             </div>
 
-            {/* Ловушка на той же бутылке из Задачи №19 — ТОЛЬКО сухие варианты без спойлеров! */}
+            {/* Ловушка на той же бутылке из Задачи №19 — ТОЛЬКО сухие варианты без спойлеров, выбор блокируется! */}
             <div className="card space-y-4">
               <div className="text-xs font-semibold" style={{ color: 'var(--co)' }}>
                 Проверка на той же бутылке (Задача №19)
@@ -756,11 +1095,12 @@ export function Day1TunnelScript({
                   { id: '0.75' as const, label: '0,75 кг' },
                   { id: '1.00' as const, label: '1,00 кг' },
                 ].map((opt) => {
+                  const locked = molalityPick !== null;
                   const chosen = molalityPick === opt.id;
                   const isRight = opt.id === '0.75';
                   let border: string | undefined;
                   let bg: string | undefined;
-                  if (molalityPick !== null) {
+                  if (locked) {
                     if (isRight) {
                       border = 'var(--ct)';
                       bg = 'var(--ct-soft)';
@@ -773,16 +1113,34 @@ export function Day1TunnelScript({
                     <button
                       key={opt.id}
                       type="button"
-                      className="btn btn-lg num"
-                      style={{ borderColor: border, background: bg }}
+                      disabled={locked}
+                      data-choice-locked={locked ? 'true' : 'false'}
+                      data-chosen={chosen ? 'true' : 'false'}
+                      className="btn btn-lg num flex-col gap-0.5 py-2.5 h-auto"
+                      style={{
+                        borderColor: border,
+                        background: bg,
+                        opacity: locked && !chosen && !isRight ? 0.5 : 1,
+                      }}
                       onClick={() => {
+                        if (molalityPick !== null) return;
                         setMolalityPick(opt.id);
                         if (opt.id === '0.75') {
                           progressActions.markDone('day1-molality-trap', 10);
                         }
                       }}
                     >
-                      {opt.label}
+                      <span>{opt.label}</span>
+                      {locked && chosen && (
+                        <span className="text-[11px] font-semibold" style={{ color: isRight ? 'var(--ct)' : 'var(--bad)' }}>
+                          {isRight ? 'Твой выбор · верно ✓' : 'Твой выбор'}
+                        </span>
+                      )}
+                      {locked && !chosen && isRight && (
+                        <span className="text-[11px] font-semibold" style={{ color: 'var(--ct)' }}>
+                          Верный ответ
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -885,7 +1243,11 @@ export function Day1TunnelScript({
               <button
                 type="button"
                 className="btn btn-primary btn-lg"
-                onClick={onOpenDay2}
+                onClick={() => {
+                  setCompleted(true);
+                  tunnelHistoryActions.patchDay1({ completed: true });
+                  onOpenDay2();
+                }}
               >
                 Открыть День 2 →
               </button>

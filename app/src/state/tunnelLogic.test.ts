@@ -17,6 +17,14 @@ import {
   getDayBridgeCopy,
   shouldShowFullGreeting,
 } from './sessionGreeting';
+import {
+  applyLockedChoice,
+  getTunnelDayStatus,
+  INITIAL_TUNNEL_HISTORY,
+  resolveInitialScreenIdx,
+  resolveTunnelDayRoute,
+} from './tunnelHistory';
+import { TOPIC_INTERACTIVE_FORMULAS } from '../data/topicFormulas';
 
 describe('Туннель возможностей · FSRS-6 идемпотентность и багфиксы', () => {
   it('первое закрытие T1 с оценкой Легко (4) даёт интервал ~8 дн., а не 909 дн., и блокирует повторную накрутку', () => {
@@ -234,6 +242,148 @@ describe('Туннель возможностей · FSRS-6 идемпотент
       expect(bridge.focus).not.toMatch(/Доброе утро|Добрый день|Добрый вечер|Доброй ночи/i);
       expect(bridge.lead.length).toBeGreaterThan(10);
       expect(bridge.focus.length).toBeGreaterThan(10);
+    }
+  });
+
+  it('applyLockedChoice навсегда фиксирует первый выбор и не позволяет подменить неверный ответ на верный', () => {
+    expect(applyLockedChoice<'exact' | 'weaker'>(null, 'exact')).toBe('exact');
+    expect(applyLockedChoice<'exact' | 'weaker'>('exact', 'weaker')).toBe('exact');
+    expect(applyLockedChoice<'exact' | 'weaker'>('weaker', 'exact')).toBe('weaker');
+  });
+
+  it('resolveInitialScreenIdx открывает новый день с Экрана 0, пройденный/начатый — сразу в режиме просмотра шагов, а прыжок из формулы — на запрошенном шаге', () => {
+    // Свежий день
+    expect(
+      resolveInitialScreenIdx({
+        savedScreenIdx: 0,
+        maxReachedIdx: 0,
+        completed: false,
+        maxIdx: 7,
+      }),
+    ).toBe(0);
+
+    // Начатый или пройденный день: не сбрасывается на Экран 0
+    expect(
+      resolveInitialScreenIdx({
+        savedScreenIdx: 5,
+        maxReachedIdx: 7,
+        completed: true,
+        maxIdx: 7,
+      }),
+    ).toBe(5);
+    expect(
+      resolveInitialScreenIdx({
+        savedScreenIdx: 0,
+        maxReachedIdx: 7,
+        completed: true,
+        maxIdx: 7,
+      }),
+    ).toBe(1);
+
+    // Явный прыжок из формулы всегда в приоритете
+    expect(
+      resolveInitialScreenIdx({
+        requestedIdx: 3,
+        savedScreenIdx: 5,
+        maxReachedIdx: 7,
+        completed: true,
+        maxIdx: 7,
+      }),
+    ).toBe(3);
+  });
+
+  it('getTunnelDayStatus корректно отражает переходы todo → started → done', () => {
+    const baseProgress: Progress = { ...INITIAL_PROGRESS, day: 1 };
+    expect(getTunnelDayStatus(1, INITIAL_TUNNEL_HISTORY, baseProgress)).toBe('todo');
+
+    const startedHistory = {
+      ...INITIAL_TUNNEL_HISTORY,
+      day1: { ...INITIAL_TUNNEL_HISTORY.day1, maxReachedIdx: 3, screenIdx: 3 },
+    };
+    expect(getTunnelDayStatus(1, startedHistory, baseProgress)).toBe('started');
+
+    const doneHistory = {
+      ...INITIAL_TUNNEL_HISTORY,
+      day1: { ...INITIAL_TUNNEL_HISTORY.day1, completed: true, maxReachedIdx: 7 },
+    };
+    expect(getTunnelDayStatus(1, doneHistory, baseProgress)).toBe('done');
+
+    // Дни 5–46: сессии сохраняют статусы todo → started → done
+    expect(getTunnelDayStatus(8, INITIAL_TUNNEL_HISTORY, baseProgress)).toBe('todo');
+    const startedDay8 = {
+      ...INITIAL_TUNNEL_HISTORY,
+      sessions: { 8: { stepIdx: 1, maxReachedIdx: 1, completed: false, topicId: 'T4' } },
+    };
+    expect(getTunnelDayStatus(8, startedDay8, baseProgress)).toBe('started');
+    const doneDay8 = {
+      ...INITIAL_TUNNEL_HISTORY,
+      sessions: { 8: { stepIdx: 4, maxReachedIdx: 4, completed: true, topicId: 'T4' } },
+    };
+    expect(getTunnelDayStatus(8, doneDay8, baseProgress)).toBe('done');
+  });
+
+  it('resolveTunnelDayRoute корректно маршрутизирует все 46 дней (Контроли Д7/14/21/28, Скелеты Д39–42, Билеты Д43–45, Тейпер Д46) и не падает в T1', () => {
+    const p: Progress = { ...INITIAL_PROGRESS, day: 1 };
+
+    // Дни 1–4: сценарии
+    for (const d of [1, 2, 3, 4]) {
+      expect(resolveTunnelDayRoute(d, 'core32', 45, p).kind).toBe('script');
+    }
+
+    // День 5–6: ОВР (T3)
+    const d5 = resolveTunnelDayRoute(5, 'core32', 45, p);
+    expect(d5.kind).toBe('topic');
+    if (d5.kind === 'topic') expect(d5.topicId).toBe('T3');
+
+    // Контрольные точки Д7, Д14, Д21, Д28
+    for (const ctrlDay of [7, 14, 21, 28] as const) {
+      const r = resolveTunnelDayRoute(ctrlDay, 'core32', 45, p);
+      expect(r.kind).toBe('control');
+      if (r.kind === 'control') expect(r.controlDay).toBe(ctrlDay);
+    }
+
+    // День 8: Термодинамика (T4)
+    const d8 = resolveTunnelDayRoute(8, 'core32', 45, p);
+    expect(d8.kind).toBe('topic');
+    if (d8.kind === 'topic') expect(d8.topicId).toBe('T4');
+
+    // Дни 39–42: 3-минутные скелеты
+    for (const d of [39, 40, 41, 42]) {
+      expect(resolveTunnelDayRoute(d, 'core32', 45, p).kind).toBe('skeleton');
+    }
+
+    // Дни 43–45: пробные билеты
+    for (const d of [43, 44, 45]) {
+      expect(resolveTunnelDayRoute(d, 'core32', 45, p).kind).toBe('mock');
+    }
+
+    // День 46: тейпер
+    expect(resolveTunnelDayRoute(46, 'core32', 45, p).kind).toBe('taper');
+
+    // В Фазе 1 (Дни 5–28) ни один день не падает в T1 (у каждого дня своя тема или контроль)
+    for (let d = 5; d <= 28; d++) {
+      const r = resolveTunnelDayRoute(d, 'core32', 45, p);
+      if (r.kind === 'topic') {
+        expect(r.topicId).not.toBe('T1');
+      }
+    }
+
+    // Дни 29–38 возвращают валидную тему повторения или «Найди баг»
+    for (let d = 29; d <= 38; d++) {
+      const r = resolveTunnelDayRoute(d, 'core32', 45, p);
+      expect(['topic', 'bugcard']).toContain(r.kind);
+    }
+  });
+
+  it('TOPIC_INTERACTIVE_FORMULAS покрывает все темы курса (T1..T12_COL, EXT_CPLX) кликабельными токенами', () => {
+    const requiredTopics = [
+      'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7A', 'T7B', 'T8', 'T9', 'T10', 'T11_ADS', 'T12_COL', 'EXT_CPLX',
+    ];
+    for (const tid of requiredTopics) {
+      const blocks = TOPIC_INTERACTIVE_FORMULAS[tid];
+      expect(blocks, `missing interactive formulas for ${tid}`).toBeDefined();
+      expect(blocks.length).toBeGreaterThan(0);
+      expect(blocks[0].parts.length).toBeGreaterThan(0);
     }
   });
 });

@@ -23,7 +23,7 @@ export interface Settings {
 const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   budgetXP: 45,
-  scope: 'core32',
+  scope: 'extended45',
   preset: 'pimu',
   onboarded: true,
   tunnelMode: true,
@@ -31,11 +31,11 @@ const DEFAULT_SETTINGS: Settings = {
   examDate: getDefaultExamDate(),
 };
 
-export const settingsStore = createStore<Settings>('hbz.settings.v5', DEFAULT_SETTINGS, (raw) => {
+export function sanitizeSettings(raw: unknown): Settings {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<Settings>;
   const theme: Theme = obj.theme === 'light' ? 'light' : 'dark';
   const budgetXP: BudgetXP = obj.budgetXP === 30 || obj.budgetXP === 60 ? obj.budgetXP : 45;
-  const scope: ExamScope = obj.scope === 'extended45' ? 'extended45' : 'core32';
+  const scope: ExamScope = obj.scope === 'core32' ? 'core32' : 'extended45';
   const preset: ConstantsPreset = obj.preset === 'iupac' ? 'iupac' : 'pimu';
   const onboarded = obj.onboarded === undefined ? true : Boolean(obj.onboarded);
   const tunnelMode = obj.tunnelMode === undefined ? true : Boolean(obj.tunnelMode);
@@ -50,7 +50,9 @@ export const settingsStore = createStore<Settings>('hbz.settings.v5', DEFAULT_SE
     blindLockActive: false,
     examDate,
   };
-});
+}
+
+export const settingsStore = createStore<Settings>('hbz.settings.v6', DEFAULT_SETTINGS, sanitizeSettings);
 
 export function applyTheme(theme: Theme): void {
   if (typeof document === 'undefined') return;
@@ -95,5 +97,10 @@ export const settingsActions = {
   },
   setBlindLock(active: boolean) {
     settingsStore.set((s) => ({ ...s, blindLockActive: active }));
+  },
+  restoreSnapshot(raw: unknown) {
+    const clean = sanitizeSettings(raw);
+    settingsStore.set(clean);
+    applyTheme(clean.theme);
   },
 };

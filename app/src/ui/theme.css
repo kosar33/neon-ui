@@ -1159,7 +1159,7 @@ textarea:focus-visible {
     break-inside: avoid;
   }
 }
-/* Печатная версия билетов (PrintTickets) */
+/* Печатная версия билетов и скелетов (PrintTickets) */
 .print-ticket { break-after: page; padding: 12px 0; }
 .print-ticket h2 { margin: 0 0 8px; font-size: 16pt; }
 .print-item { margin: 6px 0; }
@@ -1167,6 +1167,72 @@ textarea:focus-visible {
 .print-item-prompt { font-size: 11pt; }
 .print-cheatsheet { break-after: page; }
 .print-cheatsheet ol { font-size: 10pt; columns: 2; }
+.print-section { break-after: page; }
+.print-skeleton { break-inside: avoid; }
 @media screen {
-  .print-ticket { border: 1px solid var(--bd, #ccc); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  .print-ticket { border: 1px solid var(--bd, #ccc); border-radius: 12px; padding: 14px; margin-bottom: 12px; background: var(--solid); }
 }
+
+/* ── Дырявый конспект (Cloze Blur Active Recall) ── */
+.cloze-blur {
+  display: inline-block;
+  filter: blur(7px);
+  user-select: none;
+  transition: filter 0.18s ease;
+}
+
+.if-token[data-cloze="hidden"] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--co) 58%, transparent);
+  background: color-mix(in srgb, var(--co) 10%, transparent);
+}
+
+.if-token[data-cloze="hidden"]:hover .cloze-blur {
+  filter: blur(5px);
+}
+
+/* ── Строгий монохром в слепом контроле / аудите (Правило антиспойлера №6) ── */
+[data-blind-monochrome="true"] {
+  --ac: var(--tx);
+  --ac-soft: var(--fld);
+  --ct: var(--tx);
+  --ct-soft: var(--fld);
+  --co: var(--tx);
+  --co-soft: var(--fld);
+  --cp: var(--tx);
+}
+
+/* ── Mobile 390px Hygiene & iOS Safari Input Guard (zero auto-zoom) ── */
+@media (max-width: 767px) {
+  .chem-input,
+  .chem-input-sans,
+  .chem-select,
+  .select-input,
+  input[type="text"],
+  input[type="number"],
+  input[type="date"],
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  /* Capture & Park: компактная липкая шапка условия задачи (≤ 11svh), автоматически отключается при открытой клавиатуре */
+  .capture-park-condition {
+    position: sticky;
+    top: 52px;
+    z-index: 12;
+    max-height: 11svh;
+    overflow-y: auto;
+    background: var(--solid);
+    padding: 6px 0;
+    border-bottom: 1px solid var(--bd);
+  }
+
+  body.kbd-open .capture-park-condition {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    border-bottom: 0;
+  }
+}
+

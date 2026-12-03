@@ -1,11 +1,11 @@
 /** Контекстный экран входа в Туннель для Дней 5..46:
  *  - OpenAI / Claude Duet хореография на тёмном #0b0b0f;
  *  - Анти-двойное приветствие (< 4 часов или бесшовный переход дня) — короткий мостик;
- *  - Одна доминирующая кнопка «Начать День N →» и компактная кнопка «Инструменты» в шапке. */
+ *  - Точная маршрутизация через resolveTunnelDayRoute (темы, контроли Д7/14/21/28, скелеты, билеты, тейпер). */
 import { useEffect, useMemo, useState } from 'react';
 import { useExamCountdown } from '../state/examCountdown';
 import { progressActions, progressStore } from '../state/progress';
-import { buildContextualBrief, todayQueue } from '../state/session';
+import { buildContextualBrief } from '../state/session';
 import {
   getDayBridgeCopy,
   readLastGreetedAtMs,
@@ -14,15 +14,18 @@ import {
 } from '../state/sessionGreeting';
 import { settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
+import { resolveTunnelDayRoute, type TunnelDayRoute } from '../state/tunnelHistory';
+import { DayPickerButton } from '../ui/DayPickerButton';
 import { DuetEntryStage } from '../ui/DuetEntryStage';
 import { ToolsDrawer } from '../ui/ToolsDrawer';
 
 export function TunnelEntryView({
-  onStartTopic,
+  onStartRoute,
   onPrevDay,
   seamlessTransition = false,
+  onSelectDay,
 }: {
-  onStartTopic: (topicId: string) => void;
+  onStartRoute: (route: TunnelDayRoute) => void;
   onPrevDay?: () => void;
   seamlessTransition?: boolean;
   onSelectDay?: (targetDay: number) => void;
@@ -38,21 +41,18 @@ export function TunnelEntryView({
     [progress, settings.scope, settings.examDate, countdown.daysLeft],
   );
 
-  const plan = useMemo(
-    () => todayQueue(settings.scope, progress.day, settings.budgetXP, progress),
+  const route = useMemo(
+    () => resolveTunnelDayRoute(progress.day, settings.scope, settings.budgetXP, progress),
     [settings.scope, progress.day, settings.budgetXP, progress],
   );
-
-  const primaryItem = plan.items.find((i) => i.nodeId) ?? plan.items[0];
-  const targetTopicId = primaryItem?.nodeId ?? 'T1';
 
   const showFullGreeting = useMemo(
     () => shouldShowFullGreeting(readLastGreetedAtMs(), Date.now(), seamlessTransition),
     [progress.day, seamlessTransition],
   );
   const bridgeCopy = useMemo(
-    () => getDayBridgeCopy(progress.day, primaryItem?.title),
-    [progress.day, primaryItem?.title],
+    () => getDayBridgeCopy(progress.day, route.title),
+    [progress.day, route.title],
   );
 
   useEffect(() => {
@@ -63,22 +63,38 @@ export function TunnelEntryView({
 
   const entryHeadline = showFullGreeting ? brief.headline : bridgeCopy.lead;
   const entryFocus = showFullGreeting
-    ? `${brief.detail} В фокусе: ${primaryItem?.title ?? 'плановое повторение и задачи'}.`
-    : bridgeCopy.focus;
+    ? `${brief.detail} В фокусе: ${route.title}.`
+    : `${bridgeCopy.focus} ${route.subtitle}`;
+
+  const ctaLabel =
+    route.kind === 'control'
+      ? `Открыть слепой контроль Д${route.controlDay} →`
+      : route.kind === 'mock'
+        ? `Открыть пробный билет (День ${progress.day}) →`
+        : route.kind === 'skeleton'
+          ? `Перейти к скелетам ответов →`
+          : route.kind === 'taper'
+            ? `Открыть карту формул Дня 46 →`
+            : `Начать День ${progress.day} →`;
+
+  const dayMeta =
+    route.kind === 'script'
+      ? `День ${progress.day}`
+      : `День ${progress.day} · ${route.phaseTitle}`;
 
   return (
     <DuetEntryStage
       headline={entryHeadline}
-      dayMeta={`День ${progress.day} · ${plan.phase.title}`}
+      dayMeta={dayMeta}
       focusText={entryFocus}
-      ctaLabel={`Начать День ${progress.day} →`}
+      ctaLabel={ctaLabel}
       isBridge={!showFullGreeting}
       onStart={() => {
         recordGreetingShown();
-        onStartTopic(targetTopicId);
+        onStartRoute(route);
       }}
       header={
-        <header className="flex items-center justify-between px-5 py-4 max-w-3xl w-full mx-auto">
+        <header className="flex items-center justify-between px-5 py-4 max-w-4xl w-full mx-auto">
           <div className="flex items-center gap-3">
             {progress.day > 1 && (
               <button
@@ -91,10 +107,14 @@ export function TunnelEntryView({
               </button>
             )}
             <div
-              className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold tracking-wide num"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold tracking-wide num"
               style={{ color: 'rgba(240, 239, 233, 0.72)' }}
             >
-              <span>День {progress.day} из 46</span>
+              <DayPickerButton
+                currentDay={progress.day}
+                onSelectDay={(d) => (onSelectDay ? onSelectDay(d) : progressActions.setDay(d))}
+                heroVariant
+              />
               <span aria-hidden="true" style={{ opacity: 0.4 }}>·</span>
               <span style={{ color: '#2de0c3' }}>{countdown.compactBadge}</span>
             </div>

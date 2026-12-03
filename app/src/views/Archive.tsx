@@ -1,15 +1,24 @@
 /** Экран «Архив и настройки»:
  *  - Личный журнал пойманных ловушек с обратимым Undo (R2 SDT ↔ Undo, Купер §4.1);
  *  - Карта стабильности FSRS-6 + отстающие темы (Stragglers);
- *  - Настройки платформы и резервная копия JSON + обратимый сброс прогресса. */
-import { useMemo, useState } from 'react';
+ *  - Настройки платформы, кнопка установки PWA офлайн, переход к печатному пакету (#print);
+ *  - Единый атомарный JSON-бэкап v3 (progress + tunnelHistory + settings) с загрузкой файла и обратимым Undo. */
+import { useMemo, useRef, useState } from 'react';
 import { buildCurriculum, nodesForScope } from '../core/curriculum';
 import { predictInterval } from '../core/fsrs6';
+import {
+  captureFullSnapshot,
+  exportFullBackupJSON,
+  importFullBackupJSON,
+  resetAllAppState,
+  restoreFullSnapshot,
+} from '../state/backup';
 import { getDefaultExamDate, useExamCountdown } from '../state/examCountdown';
-import { progressActions, progressStore, type Progress } from '../state/progress';
+import { progressActions, progressStore } from '../state/progress';
 import { findStragglers } from '../state/session';
 import { settingsActions, settingsStore, type BudgetXP } from '../state/settings';
 import { useStore } from '../state/store';
+import { PWAInstallButton } from '../ui/PWAControls';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import type { NavApi } from '../App';
 
@@ -26,6 +35,7 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
   const [importText, setImportText] = useState('');
   const [ioMsg, setIoMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [undoBar, setUndoBar] = useState<UndoState | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const topics = useMemo(() => {
     const curr = buildCurriculum(settings.scope);
@@ -54,46 +64,63 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
   };
 
   const handleResetWithUndo = () => {
-    const snapshot: Progress = JSON.parse(JSON.stringify(progress));
-    progressActions.resetAll();
+    const prevSnapshot = captureFullSnapshot();
+    resetAllAppState();
     setUndoBar({
-      message: 'Прогресс сброшен к Дню 1.',
+      message: 'Прогресс и история шагов сброшены к Дню 1.',
       undo: () => {
-        progressActions.restoreSnapshot(snapshot);
+        restoreFullSnapshot(prevSnapshot);
         setUndoBar(null);
       },
     });
   };
 
   const handleDownloadJson = () => {
-    const json = progressActions.exportJSON();
+    const json = exportFullBackupJSON();
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `himiya-pimu-day${progress.day}.json`;
+    a.download = `himiya-pimu-full-day${progress.day}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setIoMsg({ ok: true, text: 'Резервная копия прогресса сохранена в JSON-файл.' });
+    setIoMsg({
+      ok: true,
+      text: 'Полный бэкап v3 (прогресс FSRS-6/FIRe + шаги Туннеля + настройки) сохранён в JSON-файл.',
+    });
   };
 
-  const handleImportJson = () => {
-    if (!importText.trim()) return;
-    const prevSnapshot: Progress = JSON.parse(JSON.stringify(progress));
-    const res = progressActions.importJSON(importText);
+  const applyImportRaw = (raw: string) => {
+    if (!raw.trim()) return;
+    const prevSnapshot = captureFullSnapshot();
+    const res = importFullBackupJSON(raw);
     if (res.ok) {
       setImportText('');
       setIoMsg(null);
+      const restored = res.restoredSections?.join(', ') ?? 'прогресс';
       setUndoBar({
-        message: 'Прогресс восстановлен из JSON.',
+        message: `Восстановлено из JSON: ${restored}.`,
         undo: () => {
-          progressActions.restoreSnapshot(prevSnapshot);
+          restoreFullSnapshot(prevSnapshot);
           setUndoBar(null);
         },
       });
     } else {
       setIoMsg({ ok: false, text: res.error ?? 'Ошибка импорта JSON.' });
     }
+  };
+
+  const handleFileChange = (file: File | null) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      applyImportRaw(content);
+    };
+    reader.onerror = () => {
+      setIoMsg({ ok: false, text: 'Не удалось прочитать выбранный JSON-файл.' });
+    };
+    reader.readAsText(file, 'utf-8');
   };
 
   const reviewedCount = topics.filter((t) => Boolean(progress.fsrs[t.id])).length;
@@ -110,15 +137,24 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
             {' · '}Отстающих тем: <strong className="num" style={{ color: stragglers.length > 0 ? 'var(--bad)' : 'var(--ct)' }}>{stragglers.length}</strong>
           </p>
         </div>
-        {!settings.tunnelMode && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="btn btn-mint btn-sm shrink-0"
-            onClick={() => settingsActions.setTunnelMode(true)}
+            className="btn btn-sm shrink-0"
+            onClick={() => nav.go('print')}
           >
-            ← Вернуться в Туннель
+            Печатный пакет билетов
           </button>
-        )}
+          {!settings.tunnelMode && (
+            <button
+              type="button"
+              className="btn btn-mint btn-sm shrink-0"
+              onClick={() => settingsActions.setTunnelMode(true)}
+            >
+              ← Вернуться в Туннель
+            </button>
+          )}
+        </div>
       </header>
 
       {undoBar && (
@@ -239,11 +275,14 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
         </div>
       </section>
 
-      {/* Настройки платформы */}
+      {/* Настройки платформы и офлайн-режим PWA */}
       <section className="card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="lab-h2">Настройки</h2>
-          <ThemeToggle />
+          <h2 className="lab-h2">Настройки и офлайн-режим</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <PWAInstallButton />
+            <ThemeToggle />
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -304,11 +343,11 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
           <div className="space-y-2">
             <div className="text-xs font-semibold lab-muted">Объём программы</div>
             <div className="seg-group">
-              <button type="button" className="seg-btn" data-active={settings.scope === 'core32'} onClick={() => settingsActions.setScope('core32')}>
-                32 вопроса
-              </button>
               <button type="button" className="seg-btn" data-active={settings.scope === 'extended45'} onClick={() => settingsActions.setScope('extended45')}>
                 45 вопросов
+              </button>
+              <button type="button" className="seg-btn" data-active={settings.scope === 'core32'} onClick={() => settingsActions.setScope('core32')}>
+                32 вопроса
               </button>
             </div>
           </div>
@@ -338,9 +377,15 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
         </div>
       </section>
 
-      {/* Экспорт / Импорт JSON и обратимый сброс */}
+      {/* Единый атомарный Экспорт / Импорт JSON v3 и обратимый сброс */}
       <section className="card space-y-3">
-        <h2 className="lab-h2">Резервная копия прогресса (JSON)</h2>
+        <div className="space-y-1">
+          <h2 className="lab-h2">Единая резервная копия (JSON v3)</h2>
+          <p className="m-0 text-xs lab-muted">
+            В одном файле сохраняются прогресс FSRS-6/FIRe, пройденные шаги Дней 1–46, ловушки и настройки. Поддерживается восстановление старых бэкапов v2.
+          </p>
+        </div>
+
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-primary btn-sm" onClick={handleDownloadJson}>
             Скачать JSON-бэкап
@@ -349,27 +394,44 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
             type="button"
             className="btn btn-sm"
             onClick={() => {
-              const json = progressActions.exportJSON();
+              const json = exportFullBackupJSON();
               navigator.clipboard?.writeText(json).then(
-                () => setIoMsg({ ok: true, text: 'JSON скопирован в буфер обмена.' }),
+                () => setIoMsg({ ok: true, text: 'Полный JSON v3 скопирован в буфер обмена.' }),
                 () => setImportText(json),
               );
             }}
           >
             Скопировать JSON
           </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Загрузить JSON-файл
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              handleFileChange(e.target.files?.[0] ?? null);
+              e.target.value = '';
+            }}
+          />
         </div>
 
         <div className="space-y-2">
           <textarea
             className="chem-input chem-input-sans min-h-[84px]"
-            placeholder="Вставьте JSON резервной копии для восстановления прогресса..."
+            placeholder="Или вставьте текст JSON резервной копии сюда..."
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <button type="button" className="btn btn-sm" onClick={handleImportJson} disabled={!importText.trim()}>
-              Восстановить из JSON
+            <button type="button" className="btn btn-sm" onClick={() => applyImportRaw(importText)} disabled={!importText.trim()}>
+              Восстановить из текста
             </button>
             <button type="button" className="btn btn-sm btn-ghost" onClick={handleResetWithUndo}>
               Сбросить весь прогресс

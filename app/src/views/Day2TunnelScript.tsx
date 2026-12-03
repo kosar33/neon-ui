@@ -19,10 +19,18 @@ import {
 } from '../state/sessionGreeting';
 import { settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
+import {
+  applyLockedChoice,
+  INITIAL_DAY2,
+  resolveInitialScreenIdx,
+  tunnelHistoryActions,
+  tunnelHistoryStore,
+} from '../state/tunnelHistory';
 import { BalanceBeamSVG } from '../ui/BalanceBeamSVG';
 import { ChemFormula } from '../ui/ChemFormula';
+import { DayPickerButton } from '../ui/DayPickerButton';
 import { DuetEntryStage } from '../ui/DuetEntryStage';
-import { MemorySymbol } from '../ui/MemorySymbol';
+import { InteractiveFormula } from '../ui/InteractiveFormula';
 import { StuckLadderTask, type StuckLadderSpec } from '../ui/StuckLadderTask';
 import { ToolsDrawer } from '../ui/ToolsDrawer';
 
@@ -190,6 +198,10 @@ export function Day2TunnelScript({
   onOpenDay3,
   seamlessTransition = false,
   initialScreenIdx,
+  onSelectDay,
+  onJumpToDayStep,
+  returnContext = null,
+  onReturnBack,
 }: {
   onPrevDay: () => void;
   onOpenDay3: () => void;
@@ -209,35 +221,84 @@ export function Day2TunnelScript({
   const countdown = useExamCountdown(settings.examDate);
   const greeting = getTimeGreeting();
 
+  const savedInit = useMemo(() => tunnelHistoryStore.get().day2, []);
+  const alreadyCompletedInProgress =
+    progress.done.includes('day2-tunnel-complete') || Boolean(progress.reviewedByDay['2:T1']);
+
   const showFullGreeting = useMemo(
     () => shouldShowFullGreeting(readLastGreetedAtMs(), Date.now(), seamlessTransition),
     [seamlessTransition],
   );
   const bridgeCopy = useMemo(() => getDayBridgeCopy(2), []);
 
-  const [screenIdx, setScreenIdx] = useState(initialScreenIdx ?? 0);
-  const [maxReachedIdx, setMaxReachedIdx] = useState(0);
+  const [completed, setCompleted] = useState(savedInit.completed || alreadyCompletedInProgress);
+  const [screenIdx, setScreenIdx] = useState(() =>
+    resolveInitialScreenIdx({
+      requestedIdx: initialScreenIdx,
+      savedScreenIdx: savedInit.screenIdx,
+      maxReachedIdx: savedInit.maxReachedIdx,
+      completed: savedInit.completed || alreadyCompletedInProgress,
+      maxIdx: DAY2_SCREENS.length - 1,
+    }),
+  );
+  const [maxReachedIdx, setMaxReachedIdx] = useState(() =>
+    Math.max(
+      savedInit.maxReachedIdx,
+      savedInit.completed || alreadyCompletedInProgress ? DAY2_SCREENS.length - 1 : 0,
+      initialScreenIdx ?? 0,
+    ),
+  );
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [resetNonce, setResetNonce] = useState(0);
 
-  // Экран 1 (POE)
-  const [poeGuess, setPoeGuess] = useState<'2x' | 'same' | 'half' | null>(null);
+  // Экран 1 (POE — заблокированный выбор)
+  const [poeGuess, setPoeGuess] = useState<'2x' | 'same' | 'half' | null>(savedInit.poeGuess);
 
-  // Экран 2 (Интерактивные весы билетов)
-  const [acidKind, setAcidKind] = useState<'H2SO4' | 'H3PO4'>('H2SO4');
-  const [baseCount, setBaseCount] = useState(1);
+  // Экран 2 (Интерактивные весы билетов — 2 обязательных этапа: H₂SO₄ → H₃PO₄)
+  const [acidKind, setAcidKind] = useState<'H2SO4' | 'H3PO4'>(savedInit.acidKind);
+  const [baseCount, setBaseCount] = useState(savedInit.baseCount);
+  const [h2so4Done, setH2so4Done] = useState(savedInit.h2so4Done);
+  const [h3po4Done, setH3po4Done] = useState(savedInit.h3po4Done);
   const acidProtons = acidKind === 'H2SO4' ? 2 : 3;
   const acidLabel = acidKind === 'H2SO4' ? 'H₂SO₄' : 'H₃PO₄';
   const isScaleBalanced = baseCount === acidProtons;
+  const bothAcidsDone = h2so4Done && h3po4Done;
 
   // Экран 4 (Задачи Д2)
-  const [ex2Solved, setEx2Solved] = useState(false);
-  const [ex5Solved, setEx5Solved] = useState(false);
+  const [ex2Solved, setEx2Solved] = useState(savedInit.ex2Solved);
+  const [ex5Solved, setEx5Solved] = useState(savedInit.ex5Solved);
 
   // Экран 5 (FSRS-6)
   const reviewKey = `${progress.day}:T1`;
   const existingReview = progress.reviewedByDay[reviewKey];
 
   const screen = DAY2_SCREENS[screenIdx];
+
+  // Автоматически фиксируем прохождение каждого из 2 этапов весов
+  useEffect(() => {
+    if (acidKind === 'H2SO4' && baseCount === 2 && !h2so4Done) {
+      setH2so4Done(true);
+    }
+    if (acidKind === 'H3PO4' && baseCount === 3 && !h3po4Done) {
+      setH3po4Done(true);
+    }
+  }, [acidKind, baseCount, h2so4Done, h3po4Done]);
+
+  // Сохраняем историю прохождения Дня 2 в localStorage
+  useEffect(() => {
+    tunnelHistoryActions.patchDay2({
+      screenIdx,
+      maxReachedIdx,
+      completed,
+      poeGuess,
+      acidKind,
+      baseCount,
+      h2so4Done,
+      h3po4Done,
+      ex2Solved,
+      ex5Solved,
+    });
+  }, [screenIdx, maxReachedIdx, completed, poeGuess, acidKind, baseCount, h2so4Done, h3po4Done, ex2Solved, ex5Solved]);
 
   useEffect(() => {
     if (screen.id !== '0' || !showFullGreeting) return;
@@ -258,6 +319,30 @@ export function Day2TunnelScript({
     const clamped = Math.max(0, Math.min(DAY2_SCREENS.length - 1, idx));
     setScreenIdx(clamped);
     setMaxReachedIdx((m) => Math.max(m, clamped));
+    if (clamped === DAY2_SCREENS.length - 1) {
+      setCompleted(true);
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const handleSelectDay = (targetDay: number) => {
+    if (onSelectDay) onSelectDay(targetDay);
+    else progressActions.setDay(targetDay);
+  };
+
+  const handleResetDay = () => {
+    tunnelHistoryActions.resetDay(2);
+    setCompleted(false);
+    setPoeGuess(INITIAL_DAY2.poeGuess);
+    setAcidKind(INITIAL_DAY2.acidKind);
+    setBaseCount(INITIAL_DAY2.baseCount);
+    setH2so4Done(false);
+    setH3po4Done(false);
+    setEx2Solved(false);
+    setEx5Solved(false);
+    setScreenIdx(1);
+    setMaxReachedIdx(1);
+    setResetNonce((n) => n + 1);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
@@ -277,6 +362,7 @@ export function Day2TunnelScript({
       reviewRecord: out.reviewRecord,
     });
     progressActions.markDone('day2-tunnel-complete', 10);
+    setCompleted(true);
   };
 
   // ── ЭКРАН 0: OpenAI / Claude Duet хореография (или короткий мостик без приветствия) ──
@@ -300,7 +386,7 @@ export function Day2TunnelScript({
           jumpTo(1);
         }}
         header={
-          <header className="flex items-center justify-between gap-2 px-5 py-4 max-w-3xl w-full mx-auto">
+          <header className="flex items-center justify-between gap-2 px-5 py-4 max-w-4xl w-full mx-auto">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
@@ -311,10 +397,10 @@ export function Day2TunnelScript({
                 ← День 1
               </button>
               <div
-                className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold tracking-wide num"
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold tracking-wide num"
                 style={{ color: 'rgba(240, 239, 233, 0.72)' }}
               >
-                <span>День 2 из 46</span>
+                <DayPickerButton currentDay={2} onSelectDay={handleSelectDay} heroVariant />
                 <span aria-hidden="true" style={{ opacity: 0.4 }}>·</span>
                 <span style={{ color: '#2de0c3' }}>{countdown.compactBadge}</span>
               </div>
@@ -347,21 +433,23 @@ export function Day2TunnelScript({
           <button
             type="button"
             className="btn btn-sm btn-ghost shrink-0"
-            onClick={() => jumpTo(screenIdx - 1)}
+            onClick={() => (completed && screenIdx <= 1 ? onPrevDay() : jumpTo(screenIdx - 1))}
             aria-label="Вернуться на предыдущий шаг"
           >
-            ← Назад
+            {completed && screenIdx <= 1 ? '← День 1' : '← Назад'}
           </button>
 
           <div className="flex-1 flex flex-col items-center gap-1 min-w-0">
-            <div className="text-[11px] font-semibold lab-muted num">
-              День 2 / 46 · {screen.label}
-            </div>
+            <DayPickerButton
+              currentDay={2}
+              label={`День 2 / 46 · ${screen.label}`}
+              onSelectDay={handleSelectDay}
+            />
             <div className="lesson-segments w-full" role="tablist" aria-label="Шаги Дня 2">
               {DAY2_SCREENS.slice(1).map((s, i) => {
                 const idx = i + 1;
                 const state = idx < screenIdx ? 'done' : idx === screenIdx ? 'current' : 'todo';
-                const canClick = idx <= maxReachedIdx || idx <= screenIdx;
+                const canClick = completed || idx <= maxReachedIdx || idx <= screenIdx;
                 return (
                   <button
                     key={s.id}
@@ -389,6 +477,25 @@ export function Day2TunnelScript({
       </header>
 
       <main className="lesson-stage space-y-5">
+        {returnContext && onReturnBack && (
+          <div className="card-tint-ct flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <span>Ты перешёл из формулы, чтобы освежить понятие.</span>
+            <button type="button" className="btn btn-sm btn-primary shrink-0" onClick={onReturnBack}>
+              ← Вернуться: {returnContext.label}
+            </button>
+          </div>
+        )}
+
+        {!returnContext && completed && (
+          <div className="card-subtle flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <span className="lab-muted">
+              <strong style={{ color: 'var(--ct)' }}>День 2 пройден</strong> · листаешь сохранённые решения по полоске шагов сверху
+            </span>
+            <button type="button" className="btn btn-sm btn-ghost shrink-0" onClick={handleResetDay}>
+              Пройти заново
+            </button>
+          </div>
+        )}
         {/* ── ЭКРАН 1: POE (Почему H₂SO₄ сильнее по нейтрализации, чем HCl?) ── */}
         {screen.id === '1' && (
           <section className="space-y-5">
@@ -417,16 +524,50 @@ export function Day2TunnelScript({
                   { id: '2x' as const, label: 'В 2 раза больше' },
                   { id: 'same' as const, label: 'Столько же' },
                   { id: 'half' as const, label: 'В 2 раза меньше' },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`btn btn-lg ${poeGuess === opt.id ? 'btn-primary' : ''}`}
-                    onClick={() => setPoeGuess(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                ].map((opt) => {
+                  const locked = poeGuess !== null;
+                  const chosen = poeGuess === opt.id;
+                  const isRight = opt.id === '2x';
+                  let border: string | undefined;
+                  let bg: string | undefined;
+                  if (locked) {
+                    if (isRight) {
+                      border = 'var(--ct)';
+                      bg = 'var(--ct-soft)';
+                    } else if (chosen) {
+                      border = 'var(--bad)';
+                      bg = 'var(--bad-soft)';
+                    }
+                  }
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={locked}
+                      data-choice-locked={locked ? 'true' : 'false'}
+                      data-chosen={chosen ? 'true' : 'false'}
+                      className="btn btn-lg flex-col gap-0.5 py-2.5 h-auto"
+                      style={{
+                        borderColor: border,
+                        background: bg,
+                        opacity: locked && !chosen && !isRight ? 0.5 : 1,
+                      }}
+                      onClick={() => setPoeGuess((prev) => applyLockedChoice(prev, opt.id))}
+                    >
+                      <span>{opt.label}</span>
+                      {locked && chosen && (
+                        <span className="text-[11px] font-semibold" style={{ color: isRight ? 'var(--ct)' : 'var(--bad)' }}>
+                          {isRight ? 'Твой выбор · верно ✓' : 'Твой выбор'}
+                        </span>
+                      )}
+                      {locked && !chosen && isRight && (
+                        <span className="text-[11px] font-semibold" style={{ color: 'var(--ct)' }}>
+                          Верный ответ
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
               {poeGuess && (
@@ -447,16 +588,21 @@ export function Day2TunnelScript({
           </section>
         )}
 
-        {/* ── ЭКРАН 2: Интерактивные весы «билетов H⁺ / OH⁻» ── */}
+        {/* ── ЭКРАН 2: Интерактивные весы «билетов H⁺ / OH⁻» — 2 последовательных этапа (H₂SO₄ → H₃PO₄) ── */}
         {screen.id === '2' && (
           <section className="space-y-4">
             <div className="space-y-1.5">
-              <div className="text-xs font-semibold" style={{ color: 'var(--ac)' }}>
-                Опыт 2 · Весы эквивалентов
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold" style={{ color: 'var(--ac)' }}>
+                  Опыт 2 · Весы эквивалентов · {bothAcidsDone ? 'Обе кислоты уравнены ✓' : acidKind === 'H2SO4' ? 'Этап 1 из 2' : 'Этап 2 из 2'}
+                </span>
+                <span className="text-xs font-semibold num" style={{ color: bothAcidsDone ? 'var(--ct)' : 'var(--mu)' }}>
+                  Уравнено: {(h2so4Done ? 1 : 0) + (h3po4Done ? 1 : 0)} / 2
+                </span>
               </div>
-              <h1 className="lab-h1">Уравняй кислоту на весах, добавляя молекулы NaOH.</h1>
+              <h1 className="lab-h1">Уравняй по очереди обе кислоты: сначала H₂SO₄, затем H₃PO₄.</h1>
               <p className="m-0 text-sm sm:text-base leading-relaxed" style={{ color: 'var(--ink-soft)' }}>
-                Выбирай кислоту слева и ставь нужное число <ChemFormula tex="\mathrm{NaOH}" /> справа, пока коромысло не замрёт горизонтально.
+                Добавляй молекулы <ChemFormula tex="\mathrm{NaOH}" /> справа, чтобы увидеть, как меняется фактор эквивалентности у двухосновной и трёхосновной кислоты.
               </p>
             </div>
 
@@ -467,8 +613,8 @@ export function Day2TunnelScript({
               baseCount={baseCount}
             />
 
-            <div className="card space-y-3.5 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="card space-y-3.5 p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="seg-group">
                   <button
                     type="button"
@@ -476,10 +622,10 @@ export function Day2TunnelScript({
                     data-active={acidKind === 'H2SO4'}
                     onClick={() => {
                       setAcidKind('H2SO4');
-                      setBaseCount(1);
+                      setBaseCount(h2so4Done ? 2 : 1);
                     }}
                   >
-                    <ChemFormula tex="\mathrm{H_2SO_4}" /> (2 H⁺)
+                    1. <ChemFormula tex="\mathrm{H_2SO_4}" /> (2 H⁺){h2so4Done ? ' ✓' : ''}
                   </button>
                   <button
                     type="button"
@@ -487,10 +633,10 @@ export function Day2TunnelScript({
                     data-active={acidKind === 'H3PO4'}
                     onClick={() => {
                       setAcidKind('H3PO4');
-                      setBaseCount(1);
+                      setBaseCount(h3po4Done ? 3 : 1);
                     }}
                   >
-                    <ChemFormula tex="\mathrm{H_3PO_4}" /> (3 H⁺)
+                    2. <ChemFormula tex="\mathrm{H_3PO_4}" /> (3 H⁺){h3po4Done ? ' ✓' : ''}
                   </button>
                 </div>
 
@@ -517,25 +663,60 @@ export function Day2TunnelScript({
                 </div>
               </div>
 
-              {isScaleBalanced ? (
+              {bothAcidsDone ? (
                 <div className="space-y-2.5 kinetic-beat">
                   <div className="card-tint-ct text-sm">
-                    <strong>Равновесие!</strong> На 1 ион <ChemFormula tex="\mathrm{OH^-}" /> приходится ровно{' '}
-                    <ChemFormula tex={`\\frac{1}{${acidProtons}}`} /> молекулы {acidLabel}. Это число и есть фактор эквивалентности!
+                    <strong>Обе кислоты уравнены!</strong> У <ChemFormula tex="\mathrm{H_2SO_4}" /> фактор{' '}
+                    <ChemFormula tex="f_{\text{экв}} = \frac{1}{2}" />, у <ChemFormula tex="\mathrm{H_3PO_4}" /> —{' '}
+                    <ChemFormula tex="f_{\text{экв}} = \frac{1}{3}" />. Теперь закономерность <ChemFormula tex="1/z" /> очевидна.
                   </div>
-                  <button type="button" className="btn btn-mint w-full justify-center" onClick={() => jumpTo(3)}>
-                    Собрать формулы нормальности и титра →
+                  <button type="button" className="btn btn-mint btn-lg w-full justify-center" onClick={() => jumpTo(3)}>
+                    Обе кислоты уравнены (1/2 и 1/3)! Собрать формулы →
+                  </button>
+                </div>
+              ) : isScaleBalanced && acidKind === 'H2SO4' && !h3po4Done ? (
+                <div className="space-y-2.5 kinetic-beat">
+                  <div className="card-tint-ct text-sm">
+                    <strong>Этап 1 пройден!</strong> На 1 ион <ChemFormula tex="\mathrm{OH^-}" /> приходится ровно{' '}
+                    <ChemFormula tex="\frac{1}{2}" /> молекулы <ChemFormula tex="\mathrm{H_2SO_4}" />. Теперь проверим, что изменится с трёхосновной кислотой <ChemFormula tex="\mathrm{H_3PO_4}" />!
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-mint btn-lg w-full justify-center"
+                    onClick={() => {
+                      setAcidKind('H3PO4');
+                      setBaseCount(1);
+                    }}
+                  >
+                    Верно (f = 1/2)! Теперь уравняй H₃PO₄ →
+                  </button>
+                </div>
+              ) : isScaleBalanced && acidKind === 'H3PO4' && !h2so4Done ? (
+                <div className="space-y-2.5 kinetic-beat">
+                  <div className="card-tint-ct text-sm">
+                    <strong>Отлично!</strong> У <ChemFormula tex="\mathrm{H_3PO_4}" /> фактор{' '}
+                    <ChemFormula tex="\frac{1}{3}" />. Осталось для сравнения уравнять <ChemFormula tex="\mathrm{H_2SO_4}" />!
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-mint btn-lg w-full justify-center"
+                    onClick={() => {
+                      setAcidKind('H2SO4');
+                      setBaseCount(1);
+                    }}
+                  >
+                    Верно (f = 1/3)! Теперь уравняй H₂SO₄ →
                   </button>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-2 text-xs lab-muted">
+                <div className="flex items-center justify-between gap-2 text-xs sm:text-sm lab-muted">
                   <span>
                     {baseCount < acidProtons
-                      ? 'Не хватает ионов OH⁻ — добавь ещё NaOH'
-                      : 'Перебор щёлочи — убери лишнюю молекулу NaOH'}
+                      ? `Не хватает ионов OH⁻ для ${acidLabel} — добавь ещё NaOH`
+                      : `Перебор щёлочи для ${acidLabel} — убери лишнюю молекулу NaOH`}
                   </span>
                   <button type="button" className="btn btn-sm btn-ghost shrink-0" onClick={() => jumpTo(3)}>
-                    К формулам →
+                    Пропустить к формулам →
                   </button>
                 </div>
               )}
@@ -543,7 +724,7 @@ export function Day2TunnelScript({
           </section>
         )}
 
-        {/* ── ЭКРАН 3: 100% расшифровка букв f_экв, M_экв, C_н, T ── */}
+        {/* ── ЭКРАН 3: 100% расшифровка букв f_экв, M_экв, C_н, T + крупная интерактивная формула ── */}
         {screen.id === '3' && (
           <section className="space-y-5 kinetic-beat">
             <div className="space-y-1.5">
@@ -553,40 +734,137 @@ export function Day2TunnelScript({
               <h1 className="lab-h1">4 формулы Дня 2 — все вырастают из числа «билетов» z</h1>
             </div>
 
-            <div className="card space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
-                <div className="card-subtle">
+            <div className="card space-y-5 p-4 sm:p-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm sm:text-[15.5px] leading-relaxed">
+                <div className="card-subtle p-3.5 sm:p-4">
                   <strong><ChemFormula tex="f_{\text{экв}} = \frac{1}{z}" /></strong> — доля молекулы на 1 «билет» (<ChemFormula tex="z" /> — число <ChemFormula tex="\mathrm{H^+}" />, <ChemFormula tex="\mathrm{OH^-}" /> или заряд катионов соли).
                 </div>
-                <div className="card-subtle">
+                <div className="card-subtle p-3.5 sm:p-4">
                   <strong><ChemFormula tex="M_{\text{экв}} = f_{\text{экв}} \cdot M" /></strong> — вес одного эквивалента. Для <ChemFormula tex="\mathrm{H_2SO_4}" />: <ChemFormula tex="98 / 2 = 49" /> г/моль.
                 </div>
-                <div className="card-subtle">
+                <div className="card-subtle p-3.5 sm:p-4">
                   <strong><ChemFormula tex="C_{\text{н}} = C \cdot z" /></strong> — нормальность (н): сколько моль-эквивалентов («билетов») в 1 литре.
                 </div>
-                <div className="card-subtle">
+                <div className="card-subtle p-3.5 sm:p-4">
                   <strong><ChemFormula tex="T = \frac{m}{V(\text{мл})} = \frac{C \cdot M}{1000}" /></strong> — титр (г/мл): масса чистого вещества ровно в <strong>1 миллилитре</strong>.
                 </div>
               </div>
 
-              <div className="card-subtle space-y-2 katex-display-wrap">
-                <ChemFormula
-                  tex={String.raw`T = \frac{C_{\text{н}} \cdot M_{\text{экв}}}{1000} = \frac{C \cdot M}{1000}`}
-                  display
+              <div className="card-subtle p-4 sm:p-6">
+                <InteractiveFormula
+                  parts={[
+                    {
+                      kind: 'token',
+                      token: {
+                        id: 'T',
+                        tex: 'T',
+                        label: 'Титр раствора (г/мл)',
+                        explanation:
+                          'Сколько граммов чистого вещества находится ровно в 1 миллилитре раствора. Удобно в титровании, когда объёмы измеряют в миллилитрах.',
+                      },
+                    },
+                    { kind: 'op', text: '=' },
+                    {
+                      kind: 'frac',
+                      num: [
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'Cn',
+                            tex: String.raw`C_{\text{н}}`,
+                            label: 'Нормальная концентрация (моль-экв/л, или н)',
+                            explanation:
+                              'Сколько «билетов»-эквивалентов растворено в 1 литре раствора: C_н = C · z.',
+                            sourceLabel: 'Весы билетов (День 2)',
+                            onJump: () => jumpTo(2),
+                          },
+                        },
+                        { kind: 'op', text: '·' },
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'M_eq',
+                            tex: String.raw`M_{\text{экв}}`,
+                            label: 'Молярная масса эквивалента (г/моль-экв)',
+                            explanation:
+                              'Вес одного «билета»-эквивалента: M_экв = M / z. Для H₂SO₄ это 98 / 2 = 49 г/моль.',
+                            sourceLabel: 'Весы билетов (День 2)',
+                            onJump: () => jumpTo(2),
+                          },
+                        },
+                      ],
+                      den: [
+                        {
+                          kind: 'token',
+                          token: {
+                            id: '1000_a',
+                            tex: '1000',
+                            label: 'Перевод литра в миллилитры (1 л = 1000 мл)',
+                            explanation:
+                              'Числитель C_н · M_экв даёт массу вещества в целом литре (1000 мл). Делим на 1000 — получаем массу в 1 мл.',
+                          },
+                        },
+                      ],
+                    },
+                    { kind: 'op', text: '=' },
+                    {
+                      kind: 'frac',
+                      num: [
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'C_d1',
+                            tex: 'C',
+                            label: 'Молярность (моль/л) — из Дня 1',
+                            explanation:
+                              'Сколько целых коробок-моль вещества в 1 литре раствора. При умножении C · M факторы z и 1/z взаимно сокращаются!',
+                            sourceLabel: 'День 1 · Плотность и Задача №19',
+                            onJump: () =>
+                              onJumpToDayStep
+                                ? onJumpToDayStep(1, 5, {
+                                    day: 2,
+                                    screenIdx: 3,
+                                    label: 'День 2 · Формулы',
+                                  })
+                                : onPrevDay(),
+                          },
+                        },
+                        { kind: 'op', text: '·' },
+                        {
+                          kind: 'token',
+                          token: {
+                            id: 'M_d1',
+                            tex: 'M',
+                            label: 'Молярная масса (г/моль) — из Дня 1',
+                            explanation:
+                              'Табличный вес одной целой коробки-моль вещества. В Дне 1 мы разобрали m и M на примере CaCl₂·6H₂O.',
+                            sourceLabel: 'День 1 · Буквы m и M',
+                            onJump: () =>
+                              onJumpToDayStep
+                                ? onJumpToDayStep(1, 3, {
+                                    day: 2,
+                                    screenIdx: 3,
+                                    label: 'День 2 · Формулы',
+                                  })
+                                : onPrevDay(),
+                          },
+                        },
+                      ],
+                      den: [
+                        {
+                          kind: 'token',
+                          token: {
+                            id: '1000_b',
+                            tex: '1000',
+                            label: 'Перевод литра в миллилитры (мл/л)',
+                            explanation:
+                              'C · M — это граммы вещества в 1 литре; деление на 1000 переводит результат в г/мл (титр).',
+                          },
+                        },
+                      ],
+                    },
+                  ]}
                 />
-                <div className="flex flex-wrap items-center gap-2 text-xs lab-muted pt-1">
-                  <span>Знакомые буквы из Дня 1:</span>
-                  <MemorySymbol
-                    tex="M"
-                    introducedInLabel="День 1 · Опыт со стаканом"
-                    onJumpBack={onPrevDay}
-                  />
-                  <MemorySymbol
-                    tex="C"
-                    introducedInLabel="День 1 · Плотность и Задача №19"
-                    onJumpBack={onPrevDay}
-                  />
-                </div>
               </div>
 
               <div className="card-tint-ct flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -621,6 +899,7 @@ export function Day2TunnelScript({
             </div>
 
             <StuckLadderTask
+              key={`ex2-${resetNonce}`}
               spec={EXAMPLE2_SPEC}
               onMastered={() => {
                 setEx2Solved(true);
@@ -629,6 +908,7 @@ export function Day2TunnelScript({
             />
 
             <StuckLadderTask
+              key={`ex5-${resetNonce}`}
               spec={EXAMPLE5_SPEC}
               onMastered={() => {
                 setEx5Solved(true);
@@ -714,7 +994,15 @@ export function Day2TunnelScript({
               <button type="button" className="btn btn-ghost" onClick={() => jumpTo(4)}>
                 ← Вернуться к задачам
               </button>
-              <button type="button" className="btn btn-mint btn-lg" onClick={onOpenDay3}>
+              <button
+                type="button"
+                className="btn btn-mint btn-lg"
+                onClick={() => {
+                  setCompleted(true);
+                  tunnelHistoryActions.patchDay2({ completed: true });
+                  onOpenDay3();
+                }}
+              >
                 Открыть День 3 →
               </button>
             </div>

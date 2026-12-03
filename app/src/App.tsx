@@ -1,29 +1,39 @@
 /** Шелл платформы «Химия без зубрёжки · ПИМУ (46 дней)».
- *  - Два режима: спокойный рабочий шелл (2-col desktop + mobile bottom bar) и
- *    сфокусированная пошаговая учебная сессия (StudySessionView, 0 лишней навигации);
+ *  - Два режима: «Туннель возможностей» (единый поток Дней 1–46 с сохранением и просмотром шагов) и
+ *    открытый доступ (2-col desktop + mobile bottom bar);
  *  - Тёмная обсидиановая палитра #0b0b0f по умолчанию + переключатель в тёплую светлую тему #dfdbd0;
+ *  - Офлайн-PWA (Service Worker + индикатор офлайн + кнопка установки) без единого облачного вызова;
  *  - Синхронизация hash-маршрутов и горячие клавиши 1–6. */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { registerSW } from 'virtual:pwa-register';
 import { safeReplaceHash } from './lib/storage';
 import { useExamCountdown } from './state/examCountdown';
 import { progressActions, progressStore } from './state/progress';
 import { applyTheme, settingsActions, settingsStore } from './state/settings';
 import { useStore } from './state/store';
+import {
+  resolveTunnelDayRoute,
+  tunnelHistoryActions,
+  tunnelHistoryStore,
+  type TunnelDayRoute,
+} from './state/tunnelHistory';
 import { FocusOverlayProvider } from './ui/FocusOverlay';
+import { PWAInstallButton, PWAStatusOverlays } from './ui/PWAControls';
 import { ThemeToggle } from './ui/ThemeToggle';
 import { ArchiveView } from './views/Archive';
 import { Day1TunnelScript } from './views/Day1TunnelScript';
 import { Day2TunnelScript } from './views/Day2TunnelScript';
 import { Day34TunnelScript } from './views/Day34TunnelScript';
 import { ExamView, type ExamMode } from './views/Exam';
-import { PrintTicketsView } from './views/PrintTickets';
 import { Onboarding } from './views/Onboarding';
+import { PrintTicketsView } from './views/PrintTickets';
 import { ReferenceView } from './views/Reference';
 import { StudySessionView } from './views/StudySession';
 import { TodayView } from './views/Today';
 import { TopicView } from './views/Topic';
 import { TrainerView, type TrainerMode } from './views/Trainer';
 import { TunnelEntryView } from './views/TunnelEntry';
+import { TunnelSpecialDayView } from './views/TunnelSpecialDay';
 
 export type TabId = 'today' | 'topic' | 'trainer' | 'exam' | 'reference' | 'archive' | 'print';
 
@@ -70,6 +80,7 @@ function parseHash(): { tab: TabId; topicId?: string; sessionTopicId?: string } 
 export default function App() {
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
+  const tunnelHistory = useStore(tunnelHistoryStore);
   const countdown = useExamCountdown(settings.examDate);
 
   const initial = useMemo(() => parseHash(), []);
@@ -82,6 +93,38 @@ export default function App() {
   const [seamlessTransition, setSeamlessTransition] = useState(false);
   const [requestedStep, setRequestedStep] = useState<{ day: number; screenIdx: number; nonce: number } | null>(null);
   const [returnContext, setReturnContext] = useState<{ day: number; screenIdx: number; label: string } | null>(null);
+  /** В Туннеле для Дней 5..46: активный день, в который ученик вошёл с Экрана 0 (или автоматически при возврате). */
+  const [enteredDay, setEnteredDay] = useState<number | null>(null);
+
+  // Регистрация Service Worker для офлайн-PWA
+  const [needRefresh, setNeedRefresh] = useState(false);
+  const updateSwRef = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+        updateSwRef.current = registerSW({
+          immediate: true,
+          onNeedRefresh() {
+            setNeedRefresh(true);
+          },
+        });
+      }
+    } catch {
+      /* single-file или среда без SW */
+    }
+  }, []);
+
+  const pwaOverlay = (
+    <PWAStatusOverlays
+      needRefresh={needRefresh}
+      onApplyUpdate={() => {
+        setNeedRefresh(false);
+        updateSwRef.current?.(true);
+      }}
+      onDismissUpdate={() => setNeedRefresh(false)}
+    />
+  );
 
   useEffect(() => {
     applyTheme(settings.theme);
@@ -93,7 +136,6 @@ export default function App() {
     if (opts && 'topicId' in opts) {
       setActiveTopicId(opts.topicId ?? null);
     } else if (nextTab === 'topic') {
-      // Клик по «Курс и лабы» открывает карту курса, если не передана конкретная тема
       setActiveTopicId(null);
     }
     if (opts?.trainerMode) setTrainerMode(opts.trainerMode);
@@ -114,6 +156,15 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
 
+  const openBlindAudit = useCallback(() => {
+    settingsActions.setTunnelMode(false);
+    setSessionTopicId(null);
+    setExamMode('audit');
+    setTab('exam');
+    safeReplaceHash('#exam');
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
   useEffect(() => {
     const onHashChange = () => {
       const parsed = parseHash();
@@ -130,6 +181,18 @@ export default function App() {
   }, []);
 
   const nav: NavApi = useMemo(() => ({ go, startSession }), [go, startSession]);
+
+  const goDay = useCallback((targetDay: number) => {
+    const clamped = Math.max(1, Math.min(46, targetDay));
+    setSeamlessTransition(true);
+    setRequestedStep(null);
+    setReturnContext(null);
+    setSessionTopicId(null);
+    setEnteredDay(null);
+    progressActions.setDay(clamped);
+    safeReplaceHash('#today');
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
 
   // Горячие клавиши 1–6 (активны только в режиме Открытого доступа)
   useEffect(() => {
@@ -151,27 +214,7 @@ export default function App() {
     return (
       <FocusOverlayProvider>
         <Onboarding />
-      </FocusOverlayProvider>
-    );
-  }
-
-  // Сфокусированный режим пошагового урока (0 лишней навигации)
-  if (sessionTopicId) {
-    return (
-      <FocusOverlayProvider>
-        <StudySessionView
-          topicId={sessionTopicId}
-          onExit={() => {
-            setSessionTopicId(null);
-            safeReplaceHash(settings.tunnelMode ? '#today' : `#${tab}`);
-          }}
-          onNextDay={() => {
-            setSeamlessTransition(true);
-            progressActions.setDay(Math.min(46, progress.day + 1));
-            setSessionTopicId(null);
-            safeReplaceHash('#today');
-          }}
-        />
+        {pwaOverlay}
       </FocusOverlayProvider>
     );
   }
@@ -181,16 +224,29 @@ export default function App() {
     return <PrintTicketsView />;
   }
 
-  // По умолчанию: Интеллектуальный «Туннель возможностей» (спрятан 6-вкладочный комбайн)
-  if (settings.tunnelMode) {
-    const goDay = (targetDay: number) => {
-      setSeamlessTransition(true);
-      setRequestedStep(null);
-      setReturnContext(null);
-      progressActions.setDay(Math.max(1, Math.min(46, targetDay)));
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    };
+  // Сфокусированный режим пошагового урока (если запущен явно по hash #session/<id> или из открытого доступа)
+  if (sessionTopicId) {
+    return (
+      <FocusOverlayProvider>
+        <StudySessionView
+          key={`session-${progress.day}-${sessionTopicId}`}
+          topicId={sessionTopicId}
+          day={progress.day}
+          onSelectDay={goDay}
+          onExit={() => {
+            setSessionTopicId(null);
+            safeReplaceHash(settings.tunnelMode ? '#today' : `#${tab}`);
+          }}
+          onNextDay={() => goDay(progress.day + 1)}
+          onOpenBlindAudit={openBlindAudit}
+        />
+        {pwaOverlay}
+      </FocusOverlayProvider>
+    );
+  }
 
+  // По умолчанию: Интеллектуальный «Туннель возможностей» (единый поток Дней 1–46)
+  if (settings.tunnelMode) {
     const jumpToDayStep = (
       targetDay: number,
       targetScreenIdx: number,
@@ -199,6 +255,8 @@ export default function App() {
       setSeamlessTransition(true);
       setRequestedStep({ day: targetDay, screenIdx: targetScreenIdx, nonce: Date.now() });
       setReturnContext(from ?? null);
+      setSessionTopicId(null);
+      setEnteredDay(null);
       progressActions.setDay(Math.max(1, Math.min(46, targetDay)));
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     };
@@ -218,9 +276,9 @@ export default function App() {
     const stepNonce =
       requestedStep && requestedStep.day === progress.day ? requestedStep.nonce : 0;
 
-    return (
-      <FocusOverlayProvider>
-        {progress.day === 1 ? (
+    if (progress.day === 1) {
+      return (
+        <FocusOverlayProvider>
           <Day1TunnelScript
             key={`d1-${stepNonce}`}
             seamlessTransition={seamlessTransition}
@@ -230,7 +288,13 @@ export default function App() {
             returnContext={returnContext}
             onReturnBack={handleReturnBack}
           />
-        ) : progress.day === 2 ? (
+          {pwaOverlay}
+        </FocusOverlayProvider>
+      );
+    }
+    if (progress.day === 2) {
+      return (
+        <FocusOverlayProvider>
           <Day2TunnelScript
             key={`d2-${stepNonce}`}
             seamlessTransition={seamlessTransition}
@@ -242,7 +306,13 @@ export default function App() {
             returnContext={returnContext}
             onReturnBack={handleReturnBack}
           />
-        ) : progress.day === 3 || progress.day === 4 ? (
+          {pwaOverlay}
+        </FocusOverlayProvider>
+      );
+    }
+    if (progress.day === 3 || progress.day === 4) {
+      return (
+        <FocusOverlayProvider>
           <Day34TunnelScript
             key={`d${progress.day}-${stepNonce}`}
             day={progress.day}
@@ -255,16 +325,80 @@ export default function App() {
             returnContext={returnContext}
             onReturnBack={handleReturnBack}
           />
-        ) : (
+          {pwaOverlay}
+        </FocusOverlayProvider>
+      );
+    }
+
+    // Дни 5..46: единый чистый маршрутизатор + авто-просмотр начатых/пройденных дней
+    const route = resolveTunnelDayRoute(progress.day, settings.scope, settings.budgetXP, progress);
+    const savedSession = tunnelHistory.sessions[progress.day];
+    const hasReviewForDay = Object.keys(progress.reviewedByDay).some((k) =>
+      k.startsWith(`${progress.day}:`),
+    );
+    const isDayAlreadyEntered =
+      enteredDay === progress.day ||
+      Boolean(savedSession && (savedSession.completed || savedSession.maxReachedIdx >= 0)) ||
+      hasReviewForDay;
+
+    const handleStartRoute = (r: TunnelDayRoute) => {
+      tunnelHistoryActions.patchSessionDay(progress.day, {
+        stepIdx: savedSession?.stepIdx ?? 0,
+        maxReachedIdx: Math.max(savedSession?.maxReachedIdx ?? 0, 0),
+        completed: savedSession?.completed ?? false,
+        topicId: r.kind === 'topic' ? r.topicId : undefined,
+      });
+      setEnteredDay(progress.day);
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    };
+
+    if (!isDayAlreadyEntered) {
+      return (
+        <FocusOverlayProvider>
           <TunnelEntryView
             seamlessTransition={seamlessTransition}
             onSelectDay={goDay}
             onPrevDay={() => goDay(progress.day - 1)}
-            onStartTopic={startSession}
+            onStartRoute={handleStartRoute}
           />
-        )}
-      </FocusOverlayProvider>
-    );
+          {pwaOverlay}
+        </FocusOverlayProvider>
+      );
+    }
+
+    if (route.kind === 'topic') {
+      const targetTopicId = savedSession?.topicId ?? route.topicId;
+      return (
+        <FocusOverlayProvider>
+          <StudySessionView
+            key={`tunnel-d${progress.day}-${targetTopicId}`}
+            topicId={targetTopicId}
+            day={progress.day}
+            onSelectDay={goDay}
+            onExit={() => setEnteredDay(null)}
+            onNextDay={() => goDay(progress.day + 1)}
+            onOpenBlindAudit={openBlindAudit}
+          />
+          {pwaOverlay}
+        </FocusOverlayProvider>
+      );
+    }
+
+    if (route.kind !== 'script') {
+      return (
+        <FocusOverlayProvider>
+          <TunnelSpecialDayView
+            key={`special-d${progress.day}-${route.kind}`}
+            route={route}
+            onSelectDay={goDay}
+            onPrevDay={() => goDay(progress.day - 1)}
+            onNextDay={() => goDay(progress.day + 1)}
+            onOpenTopic={(tid) => startSession(tid)}
+          />
+          {pwaOverlay}
+        </FocusOverlayProvider>
+      );
+    }
   }
 
   const totalQ = settings.scope === 'extended45' ? 45 : 32;
@@ -326,7 +460,10 @@ export default function App() {
               <span>{settings.scope === 'extended45' ? '45 вопросов' : '32 вопроса'}</span>
               <span>{settings.preset === 'pimu' ? 'ПИМУ' : 'ИЮПАК'}</span>
             </div>
-            <ThemeToggle />
+            <div className="flex flex-col gap-2">
+              <PWAInstallButton compact />
+              <ThemeToggle />
+            </div>
           </div>
         </aside>
 
@@ -402,6 +539,7 @@ export default function App() {
           </nav>
         </div>
       </div>
+      {pwaOverlay}
     </FocusOverlayProvider>
   );
 }

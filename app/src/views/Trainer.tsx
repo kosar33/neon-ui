@@ -1,15 +1,21 @@
 /** Экран «Тренажёр»: 4 режима активной практики:
  *  1) Конструктор ОВР (25 реакций методом полуреакций),
- *  2) «Найди баг» (5 интерактивных карточек с кликабельными токенами + опечатки шпор + ERRATA),
- *  3) «Слепой микс» (6+6 контрастных пар-двойников без ярлыка темы),
+ *  2) «Найди баг» (5 интерактивных ОВР-карточек + ВСЕ 14 задокументированных багов методички/шпор в KaTeX + ERRATA),
+ *  3) «Слепой микс» (6+6 неразрывных контрастных пар-двойников с очередью пересдачи Б→А через ≥ 2 шага),
  *  4) Банк всех 27 + 33 задач с фильтром по теме и проверкой без спойлеров. */
 import { useMemo, useState } from 'react';
+import { ERRATA_ALLOWLIST } from '../chem/referenceData';
 import { BUG_CARDS, type BugCard, type BugToken } from '../data/bugcards';
+import { AUDITED_BUGS_14, type AuditedBug14 } from '../data/pedagogyPack';
 import { WEEK1_PROBLEMS } from '../data/pimuExamBank';
 import { PHOTO_TASKS_33 } from '../data/pimuExtraBank';
-import { ERRATA_ALLOWLIST } from '../chem/referenceData';
 import { RedoxBuilder } from '../labs/RedoxBuilder';
 import { BLIND_MIX_PAIRS, type ContrastTwinItem } from '../state/blindMixData';
+import {
+  createInitialTwinQueue,
+  scheduleTwinRetry,
+  type TwinQueueEntry,
+} from '../state/blindMixQueue';
 import { getTaskSpec } from '../state/problemSpecs';
 import { progressActions } from '../state/progress';
 import { settingsStore } from '../state/settings';
@@ -106,10 +112,134 @@ function BugCardWidget({ card }: { card: BugCard }) {
   );
 }
 
-function BlindMixPairCard({ item }: { item: ContrastTwinItem }) {
-  const [pickA, setPickA] = useState<number | null>(null);
-  const [pickB, setPickB] = useState<number | null>(null);
-  const bothTried = pickA !== null && pickB !== null;
+/** Интерактивная карточка одного из 14 задокументированных багов методички/шпор ПИМУ (3 реальных шага в KaTeX). */
+function AuditedBugCard({ bug }: { bug: AuditedBug14 }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const isSolved = picked === bug.bugStepIdx;
+
+  return (
+    <article className="card-subtle text-sm space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="space-y-0.5">
+          <div className="text-xs font-semibold" style={{ color: 'var(--ac)' }}>
+            {bug.sourceLabel} · Тема {bug.topicId}
+          </div>
+          <div className="font-semibold text-sm sm:text-base">{bug.title}</div>
+        </div>
+        <span className="text-xs lab-muted shrink-0">Выбери сломанный шаг</span>
+      </div>
+
+      <p className="m-0 text-xs sm:text-sm lab-muted">{bug.condition}</p>
+
+      <div className="space-y-2">
+        {bug.steps.map((step, idx) => {
+          const isChosen = picked === idx;
+          let border = 'var(--bd-strong)';
+          let bg = 'var(--solid)';
+          if (picked !== null) {
+            if (idx === bug.bugStepIdx) {
+              border = 'var(--ct)';
+              bg = 'var(--ct-soft)';
+            } else if (isChosen) {
+              border = 'var(--bad)';
+              bg = 'var(--bad-soft)';
+            }
+          }
+          return (
+            <button
+              key={idx}
+              type="button"
+              disabled={picked !== null && !isChosen && idx !== bug.bugStepIdx}
+              onClick={() => {
+                if (picked !== null) return;
+                setPicked(idx);
+                if (idx === bug.bugStepIdx) {
+                  progressActions.markDone(`auditbug:${bug.id}`, 6);
+                }
+              }}
+              className="w-full text-left px-3.5 py-2.5 rounded-xl border transition-colors cursor-pointer space-y-1.5"
+              style={{ borderColor: border, background: bg }}
+            >
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="num font-bold text-xs shrink-0" style={{ color: 'var(--ac)' }}>
+                  Шаг {idx + 1} · {step.label}
+                </span>
+                <span className="text-sm">{step.detail}</span>
+              </div>
+              {step.tex && (
+                <div className="katex-display-wrap pl-1">
+                  <ChemFormula tex={step.tex} />
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {picked !== null && (
+        <div className={isSolved ? 'card-tint-ct text-xs sm:text-sm space-y-2' : 'card-tint-bad text-xs sm:text-sm space-y-2'}>
+          <div className="font-semibold">
+            {isSolved
+              ? 'Точно! Ошибка найдена.'
+              : `Ошибка спрятана в Шаге ${bug.bugStepIdx + 1}: «${bug.wrongClaim}».`}
+          </div>
+          <p className="m-0">{bug.whyWrong}</p>
+          <div className="pt-2 border-t border-[var(--bd)] space-y-1">
+            <div className="text-xs lab-muted">Верный расчёт / табличное значение:</div>
+            <div className="katex-display-wrap">
+              <ChemFormula tex={bug.correctedTex} display />
+            </div>
+            <div className="text-xs">
+              Проверенный ответ: <strong className="num">{bug.correctedAnswer}</strong>
+            </div>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function BlindMixPairCard({
+  item,
+  entry,
+  positionLabel,
+  onPairFinished,
+}: {
+  item: ContrastTwinItem;
+  entry: TwinQueueEntry;
+  positionLabel: string;
+  onPairFinished: (allCorrect: boolean) => void;
+}) {
+  const [pickLeft, setPickLeft] = useState<number | null>(null);
+  const [pickRight, setPickRight] = useState<number | null>(null);
+  const [reported, setReported] = useState(false);
+
+  // При пересдаче (inverted: true) меняем местами Б → А, чтобы ученик различал смысл, а не позицию!
+  const leftCard = entry.inverted ? item.cardB : item.cardA;
+  const rightCard = entry.inverted ? item.cardA : item.cardB;
+
+  const bothTried = pickLeft !== null && pickRight !== null;
+  const bothRight =
+    bothTried &&
+    pickLeft === leftCard.correctIndex &&
+    pickRight === rightCard.correctIndex;
+
+  const commitPick = (side: 'left' | 'right', idx: number) => {
+    const nextLeft = side === 'left' ? (pickLeft ?? idx) : pickLeft;
+    const nextRight = side === 'right' ? (pickRight ?? idx) : pickRight;
+    if (side === 'left' && pickLeft === null) setPickLeft(idx);
+    if (side === 'right' && pickRight === null) setPickRight(idx);
+
+    if (nextLeft !== null && nextRight !== null && !reported) {
+      setReported(true);
+      const ok =
+        nextLeft === leftCard.correctIndex && nextRight === rightCard.correctIndex;
+      if (ok) {
+        progressActions.markDone(`mix:${item.id}`, 10);
+      }
+      onPairFinished(ok);
+    }
+  };
 
   const renderHalf = (
     label: string,
@@ -122,20 +252,26 @@ function BlindMixPairCard({ item }: { item: ContrastTwinItem }) {
         <div className="text-xs font-semibold uppercase tracking-wide lab-muted">{label}</div>
         <p className="m-0 text-sm">{card.prompt}</p>
         <div className="text-sm font-semibold">{card.question}</div>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
           {card.options.map((opt, idx) => {
             const isChosen = picked === idx;
             const isRight = idx === card.correctIndex;
             let border = 'var(--bd-strong)';
             let bg = 'var(--solid)';
             if (picked !== null) {
-              if (isRight) { border = 'var(--ct)'; bg = 'var(--ct-soft)'; }
-              else if (isChosen) { border = 'var(--bad)'; bg = 'var(--bad-soft)'; }
+              if (isRight) {
+                border = 'var(--ct)';
+                bg = 'var(--ct-soft)';
+              } else if (isChosen) {
+                border = 'var(--bad)';
+                bg = 'var(--bad-soft)';
+              }
             }
             return (
               <button
                 key={idx}
                 type="button"
+                disabled={picked !== null && !isChosen && !isRight}
                 className="btn btn-sm justify-start text-left"
                 style={{ borderColor: border, background: bg }}
                 onClick={() => onPick(idx)}
@@ -162,111 +298,32 @@ function BlindMixPairCard({ item }: { item: ContrastTwinItem }) {
   );
 
   return (
-    <article className="card space-y-3">
+    <article className="card space-y-3" data-twin-inverted={entry.inverted ? 'true' : 'false'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="lab-h3 text-base">
-          {bothTried ? item.pairTitle : `Контрастная пара #${item.id.replace('mix-', '')} (без ярлыка темы)`}
+          {bothTried
+            ? item.pairTitle
+            : `${positionLabel} · Без ярлыка темы${entry.retryNumber > 0 ? ' (повтор в обратном порядке Б → А)' : ''}`}
         </h3>
         <span className="text-xs lab-muted">Часть {item.part}</span>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {renderHalf('Ситуация А', item.cardA, pickA, (i) => {
-          setPickA(i);
-          if (i === item.cardA.correctIndex && pickB === item.cardB.correctIndex) {
-            progressActions.markDone(`mix:${item.id}`, 10);
-          }
-        })}
-        {renderHalf('Ситуация Б', item.cardB, pickB, (i) => {
-          setPickB(i);
-          if (i === item.cardB.correctIndex && pickA === item.cardA.correctIndex) {
-            progressActions.markDone(`mix:${item.id}`, 10);
-          }
-        })}
+        {renderHalf('Ситуация А', leftCard, pickLeft, (i) => commitPick('left', i))}
+        {renderHalf('Ситуация Б', rightCard, pickRight, (i) => commitPick('right', i))}
       </div>
 
       {bothTried && (
-        <div className="card-tint-ac text-sm">
-          <strong>Правило различения: </strong>
-          {item.contrastRule}
-        </div>
-      )}
-    </article>
-  );
-}
-
-function buildCheatBugSteps(task: (typeof PHOTO_TASKS_33)[number]): { steps: string[]; bugIdx: number } {
-  const bugText = task.cheatSheetBug ?? 'Арифметическая ошибка или пропуск перевода единиц в финальном расчёте.';
-  const bugIdx = task.id % 3;
-  const cleanSteps = [
-    'Записаны исходные данные задачи и переведены в согласованную систему единиц.',
-    'Выбрано базовое уравнение темы и выражена искомая физическая величина.',
-    'Выполнена итоговая проверка размерности и сопоставление с физическим смыслом ответа.',
-  ];
-  const steps = [...cleanSteps];
-  steps[bugIdx] = `Шаг шпаргалки: ${bugText.replace(/^(В шпоре|Шпора|Ошибка шпоры)[:\s]*/i, '')}`;
-  return { steps, bugIdx };
-}
-
-function CheatBugCard({ task }: { task: (typeof PHOTO_TASKS_33)[number] }) {
-  const [picked, setPicked] = useState<number | null>(null);
-  const { steps, bugIdx } = useMemo(() => buildCheatBugSteps(task), [task]);
-  const isSolved = picked === bugIdx;
-
-  return (
-    <article className="card-subtle text-sm space-y-2.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="font-semibold">
-          Задача №{task.id} ({task.topicId}): {task.prompt}
-        </div>
-        <span className="text-xs lab-muted shrink-0">Выбери шаг с ошибкой</span>
-      </div>
-
-      <div className="space-y-1.5">
-        {steps.map((text, idx) => {
-          const isChosen = picked === idx;
-          let border = 'var(--bd-strong)';
-          let bg = 'var(--solid)';
-          if (picked !== null) {
-            if (idx === bugIdx) {
-              border = 'var(--ct)';
-              bg = 'var(--ct-soft)';
-            } else if (isChosen) {
-              border = 'var(--bad)';
-              bg = 'var(--bad-soft)';
-            }
-          }
-          return (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => {
-                setPicked(idx);
-                if (idx === bugIdx) progressActions.markDone(`cheatbug:${task.id}`, 6);
-              }}
-              className="w-full text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer flex items-start gap-2.5"
-              style={{ borderColor: border, background: bg }}
-            >
-              <span className="num font-bold text-xs pt-0.5 shrink-0" style={{ color: 'var(--ac)' }}>
-                Шаг {idx + 1}
-              </span>
-              <span className="text-sm">{text}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {picked !== null && (
-        <div className={isSolved ? 'card-tint-ct text-xs space-y-1' : 'card-tint-bad text-xs space-y-1'}>
-          <div className="font-semibold">
-            {isSolved ? 'Точно! Ошибка шпаргалки найдена.' : `Ошибка спрятана в Шаге ${bugIdx + 1}.`}
+        <div className="space-y-2">
+          <div className="card-tint-ac text-sm">
+            <strong>Правило различения: </strong>
+            {item.contrastRule}
           </div>
-          <div>
-            Проверенный ответ:{' '}
-            <strong className="num">
-              {String(task.expected)} {task.unit === 'dimensionless' ? '' : task.unit}
-            </strong>
-          </div>
+          {!bothRight && entry.retryNumber < 2 && (
+            <div className="card-tint-co text-xs">
+              Пара поставлена в очередь на повтор через 2 карточки в обратном порядке (Б → А), чтобы закрепить выбор закона, а не позицию кнопки.
+            </div>
+          )}
         </div>
       )}
     </article>
@@ -282,10 +339,26 @@ export function TrainerView({
 }) {
   const settings = useStore(settingsStore);
   const [mixPart, setMixPart] = useState<1 | 2>(1);
+  const [bugFilter, setBugFilter] = useState<'all' | 'photo' | 'tables'>('all');
   const [problemFilter, setProblemFilter] = useState<'all' | 'week1' | 'photo'>('all');
   const [topicFilter, setTopicFilter] = useState<string>('ALL');
 
-  const cheatBugs = useMemo(() => PHOTO_TASKS_33.filter((t) => Boolean(t.cheatSheetBug)), []);
+  const part1Pairs = useMemo(() => BLIND_MIX_PAIRS.filter((p) => p.part === 1), []);
+  const part2Pairs = useMemo(() => BLIND_MIX_PAIRS.filter((p) => p.part === 2), []);
+
+  const [queue1, setQueue1] = useState<TwinQueueEntry[]>(() => createInitialTwinQueue(part1Pairs));
+  const [queue2, setQueue2] = useState<TwinQueueEntry[]>(() => createInitialTwinQueue(part2Pairs));
+
+  const pairById = useMemo(
+    () => new Map(BLIND_MIX_PAIRS.map((p) => [p.id, p])),
+    [],
+  );
+
+  const visibleAuditedBugs = useMemo(() => {
+    if (bugFilter === 'photo') return AUDITED_BUGS_14.filter((b) => b.id.startsWith('audit-pt'));
+    if (bugFilter === 'tables') return AUDITED_BUGS_14.filter((b) => b.id.startsWith('audit-tbl'));
+    return AUDITED_BUGS_14;
+  }, [bugFilter]);
 
   const allProblems = useMemo(() => {
     const out: { id: string; topicId: string; source: 'week1' | 'photo'; title: string; condition: string }[] = [];
@@ -328,6 +401,9 @@ export function TrainerView({
     [allProblems, problemFilter, topicFilter],
   );
 
+  const activeQueue = mixPart === 1 ? queue1 : queue2;
+  const setActiveQueue = mixPart === 1 ? setQueue1 : setQueue2;
+
   return (
     <div className="space-y-5">
       <header className="card space-y-3">
@@ -335,7 +411,7 @@ export function TrainerView({
           <div>
             <h1 className="lab-h1">Тренажёр</h1>
             <p className="m-0 text-sm lab-muted">
-              Конструктор ОВР, охота на ошибки, контрастные пары и полный задачник ПИМУ.
+              Конструктор ОВР, охота на ошибки (5 + 14), неразрывные контрастные пары и полный задачник ПИМУ.
             </p>
           </div>
           <div className="seg-group flex-wrap">
@@ -343,7 +419,7 @@ export function TrainerView({
               ОВР (25)
             </button>
             <button type="button" className="seg-btn" data-active={mode === 'bugs'} onClick={() => onModeChange('bugs')}>
-              Найди баг
+              Найди баг (5+14)
             </button>
             <button type="button" className="seg-btn" data-active={mode === 'mix'} onClick={() => onModeChange('mix')}>
               Слепой микс (6+6)
@@ -358,30 +434,44 @@ export function TrainerView({
       {mode === 'redox' && <RedoxBuilder />}
 
       {mode === 'bugs' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
           <div className="space-y-3">
-            <h2 className="lab-h2">5 интерактивных карточек «Найди баг в чужом решении»</h2>
+            <h2 className="lab-h2">5 интерактивных карточек «Найди баг в уравнении ОВР»</h2>
             {BUG_CARDS.map((card) => (
               <BugCardWidget key={card.id} card={card} />
             ))}
           </div>
 
-          <section className="card space-y-3">
-            <div>
-              <h2 className="lab-h2">Интерактивный поиск ошибок в старых шпаргалках ПИМУ ({cheatBugs.length})</h2>
-              <p className="m-0 text-xs lab-muted">
-                В каждом решении один из трёх шагов сломан. Кликни по ошибочному шагу — проверенный ответ откроется после твоего выбора.
-              </p>
+          <section className="card space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="lab-h2">Все 14 проверенных багов шпор и таблиц методички ПИМУ</h2>
+                <p className="m-0 text-xs sm:text-sm lab-muted">
+                  Реальные ошибки 8 фото-задач (#10, #12, #15–#18, #24, #32) и 6 опечаток Приложений (Таблицы 3 и 8). Кликни по сломанному шагу — формула исправления откроется после выбора.
+                </p>
+              </div>
+              <div className="seg-group flex-wrap">
+                <button type="button" className="seg-btn" data-active={bugFilter === 'all'} onClick={() => setBugFilter('all')}>
+                  Все (14)
+                </button>
+                <button type="button" className="seg-btn" data-active={bugFilter === 'photo'} onClick={() => setBugFilter('photo')}>
+                  Фото-задачи (8)
+                </button>
+                <button type="button" className="seg-btn" data-active={bugFilter === 'tables'} onClick={() => setBugFilter('tables')}>
+                  Таблицы 3 и 8 (6)
+                </button>
+              </div>
             </div>
+
             <div className="space-y-3">
-              {cheatBugs.map((t) => (
-                <CheatBugCard key={t.id} task={t} />
+              {visibleAuditedBugs.map((bug) => (
+                <AuditedBugCard key={bug.id} bug={bug} />
               ))}
             </div>
           </section>
 
           <section className="card space-y-3">
-            <h2 className="lab-h2">Задокументированные опечатки таблиц методички ({ERRATA_ALLOWLIST.length})</h2>
+            <h2 className="lab-h2">Сводная таблица опечаток методички ({ERRATA_ALLOWLIST.length})</h2>
             <div className="table-scroll">
               <table className="data-table">
                 <thead>
@@ -414,7 +504,7 @@ export function TrainerView({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="m-0 text-sm lab-muted">
-              Две внешне похожие задачи без ярлыка темы. Сначала ответь на обе, затем увидишь правило различения.
+              Неразрывные пары-двойники без ярлыка темы. Ошибся хотя бы в одной половине — пара вернётся через 2 карточки в обратном порядке (Б → А).
             </p>
             <div className="seg-group">
               <button type="button" className="seg-btn" data-active={mixPart === 1} onClick={() => setMixPart(1)}>
@@ -425,10 +515,25 @@ export function TrainerView({
               </button>
             </div>
           </div>
+
           <div className="space-y-4">
-            {BLIND_MIX_PAIRS.filter((p) => p.part === mixPart).map((item) => (
-              <BlindMixPairCard key={item.id} item={item} />
-            ))}
+            {activeQueue.map((entry, idx) => {
+              const item = pairById.get(entry.pairId);
+              if (!item) return null;
+              return (
+                <BlindMixPairCard
+                  key={entry.uid}
+                  item={item}
+                  entry={entry}
+                  positionLabel={`Пара ${idx + 1} из ${activeQueue.length}`}
+                  onPairFinished={(allCorrect) => {
+                    if (!allCorrect) {
+                      setActiveQueue((prev) => scheduleTwinRetry(prev, idx, entry, 2));
+                    }
+                  }}
+                />
+              );
+            })}
           </div>
         </div>
       )}

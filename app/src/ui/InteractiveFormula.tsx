@@ -1,7 +1,6 @@
-/** Интерактивная формула: каждый объект/переменная прямо ВНУТРИ формулы кликабелен!
- *  - При нажатии на любую букву или коэффициент (C, 1000, ρ, ω, M, n, m, C_н, T, V₁ и т.д.)
- *    под формулой плавно раскрывается карточка смысла (в потоке документа — НИКОГДА не обрезается overflow!)
- *  - Для переменных из прошлых шагов/дней есть рабочая кнопка прямого перехода к опыту, где буква была введена. */
+/** Интерактивная формула с поддержкой режима «Дырявый конспект» (Cloze Active Recall):
+ *  - В обычном режиме клик по любой букве/множителю раскрывает смысл и источник переменной.
+ *  - В режиме Cloze ключевые переменные размыты (блюр) до нажатия, тренируя активное припоминание (anti-Google effect). */
 import { useState } from 'react';
 import { ChemFormula } from './ChemFormula';
 
@@ -34,13 +33,35 @@ function collectTokens(parts: FormulaPart[], out: FormulaToken[] = []): FormulaT
 export function InteractiveFormula({
   parts,
   caption = 'Нажми на любой объект прямо в формуле — покажу смысл и откуда он взялся',
+  clozeMode = false,
 }: {
   parts: FormulaPart[];
   caption?: string;
+  /** Режим «Дырявый конспект»: ключевые токены размыты до нажатия (активное припоминание). */
+  clozeMode?: boolean;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const allTokens = collectTokens(parts);
   const activeToken = allTokens.find((t) => t.id === activeId) ?? null;
+
+  // В Cloze-режиме скрываем правую часть (или все токены кроме первого — левой величины формулы)
+  const clozeTargetIds = new Set(
+    allTokens.length > 1 ? allTokens.slice(1).map((t) => t.id) : allTokens.map((t) => t.id),
+  );
+  const revealedCount = [...clozeTargetIds].filter((id) => revealedIds[id]).length;
+  const allRevealed = clozeTargetIds.size > 0 && revealedCount >= clozeTargetIds.size;
+
+  const toggleAllCloze = () => {
+    if (allRevealed) {
+      setRevealedIds({});
+      setActiveId(null);
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const id of clozeTargetIds) next[id] = true;
+      setRevealedIds(next);
+    }
+  };
 
   const renderParts = (items: FormulaPart[], keyPrefix: string) =>
     items.map((part, idx) => {
@@ -62,6 +83,8 @@ export function InteractiveFormula({
       }
       const { token } = part;
       const isSelected = activeId === token.id;
+      const isClozeHidden = clozeMode && clozeTargetIds.has(token.id) && !revealedIds[token.id];
+
       return (
         <button
           key={key}
@@ -69,11 +92,22 @@ export function InteractiveFormula({
           className="if-token"
           data-active={isSelected ? 'true' : 'false'}
           data-has-jump={token.onJump ? 'true' : 'false'}
+          data-cloze={isClozeHidden ? 'hidden' : clozeMode && clozeTargetIds.has(token.id) ? 'revealed' : undefined}
           aria-pressed={isSelected}
-          title={`${token.label} — нажми, чтобы раскрыть`}
-          onClick={() => setActiveId((prev) => (prev === token.id ? null : token.id))}
+          aria-label={isClozeHidden ? `Скрытый элемент формулы (${token.label}) — нажми после припоминания` : token.label}
+          title={isClozeHidden ? 'Вспомни символ и нажми, чтобы проверить' : `${token.label} — нажми, чтобы раскрыть`}
+          onClick={() => {
+            if (isClozeHidden) {
+              setRevealedIds((prev) => ({ ...prev, [token.id]: true }));
+              setActiveId(token.id);
+              return;
+            }
+            setActiveId((prev) => (prev === token.id ? null : token.id));
+          }}
         >
-          <ChemFormula tex={token.tex} />
+          <span className={isClozeHidden ? 'cloze-blur' : undefined}>
+            <ChemFormula tex={token.tex} />
+          </span>
         </button>
       );
     });
@@ -83,6 +117,20 @@ export function InteractiveFormula({
       <div className="if-formula" role="group" aria-label="Интерактивная формула">
         {renderParts(parts, 'root')}
       </div>
+
+      {clozeMode && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs lab-muted px-1">
+          <span>
+            Вспомни скрытые величины в уме (3–10 сек), затем нажми на размытый блок · открыто{' '}
+            <strong className="num" style={{ color: 'var(--ct)' }}>
+              {revealedCount}/{clozeTargetIds.size}
+            </strong>
+          </span>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={toggleAllCloze}>
+            {allRevealed ? 'Скрыть снова' : 'Открыть всю формулу'}
+          </button>
+        </div>
+      )}
 
       {activeToken ? (
         <div
@@ -135,7 +183,7 @@ export function InteractiveFormula({
           )}
         </div>
       ) : (
-        <div className="text-[11px] text-center lab-muted">{caption}</div>
+        !clozeMode && <div className="text-[11px] text-center lab-muted">{caption}</div>
       )}
     </div>
   );

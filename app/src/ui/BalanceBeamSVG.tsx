@@ -116,7 +116,7 @@ export function BalanceBeamSVG({
     >
       <svg
         viewBox="0 0 420 205"
-        className="block w-full h-auto"
+        className="block w-full h-auto max-h-[260px] mx-auto"
         role="img"
         aria-label={
           mode === 'density'

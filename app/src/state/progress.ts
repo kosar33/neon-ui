@@ -55,6 +55,10 @@ export interface Progress {
   xpToday: number;
   /** День, к которому относится xpToday. */
   xpDay: number;
+  /** Накопленный XP за всё обучение (для 120-XP слепого аудита). */
+  totalXP: number;
+  /** Значение totalXP на момент последнего пройденного 120-XP слепого аудита. */
+  lastBlindAuditXP: number;
   /** Скрытая телеметрия для FatigueGuard (не выводится в UI). */
   tSolveRatios: number[];
   peekingCount: number;
@@ -77,6 +81,8 @@ export const INITIAL_PROGRESS: Progress = {
   done: [],
   xpToday: 0,
   xpDay: 1,
+  totalXP: 0,
+  lastBlindAuditXP: 0,
   tSolveRatios: [],
   peekingCount: 0,
   attemptCount: 0,
@@ -120,6 +126,11 @@ function sanitizeProgress(raw: unknown): Progress {
   const done = Array.isArray(o.done) ? [...new Set(o.done.filter((x): x is string => typeof x === 'string'))] : [];
   const xpDay = typeof o.xpDay === 'number' ? o.xpDay : day;
   const xpToday = xpDay === day && typeof o.xpToday === 'number' ? o.xpToday : 0;
+  const totalXP = typeof o.totalXP === 'number' && Number.isFinite(o.totalXP) && o.totalXP >= 0 ? o.totalXP : xpToday;
+  const lastBlindAuditXP =
+    typeof o.lastBlindAuditXP === 'number' && Number.isFinite(o.lastBlindAuditXP) && o.lastBlindAuditXP >= 0
+      ? Math.min(totalXP, o.lastBlindAuditXP)
+      : 0;
   const tSolveRatios = Array.isArray(o.tSolveRatios)
     ? o.tSolveRatios.filter((x): x is number => typeof x === 'number' && Number.isFinite(x)).slice(-12)
     : [];
@@ -154,6 +165,8 @@ function sanitizeProgress(raw: unknown): Progress {
     done,
     xpToday,
     xpDay,
+    totalXP,
+    lastBlindAuditXP,
     tSolveRatios,
     peekingCount,
     attemptCount,
@@ -161,6 +174,11 @@ function sanitizeProgress(raw: unknown): Progress {
     reviewedByDay,
     unlockedTools,
   };
+}
+
+/** Периодический 120-XP слепой аудит: созрел ли новый 3-задачный проверочный срез. */
+export function isBlindAuditDue(progress: Pick<Progress, 'totalXP' | 'lastBlindAuditXP'>): boolean {
+  return progress.totalXP - progress.lastBlindAuditXP >= 120;
 }
 
 export const progressStore = createStore<Progress>('hbz.progress.v2', INITIAL_PROGRESS, sanitizeProgress);
@@ -197,16 +215,26 @@ export const progressActions = {
     progressStore.set((p) => {
       const already = p.done.includes(itemId);
       const done = already ? p.done : [...p.done, itemId];
-      const xpToday = (p.xpDay === p.day ? p.xpToday : 0) + (already ? 0 : xpGain);
-      return { ...p, done, xpToday, xpDay: p.day };
+      const delta = already ? 0 : Math.max(0, xpGain);
+      const xpToday = (p.xpDay === p.day ? p.xpToday : 0) + delta;
+      return { ...p, done, xpToday, xpDay: p.day, totalXP: p.totalXP + delta };
     });
   },
 
   addXP(amount: number) {
+    const delta = Math.max(0, amount);
     progressStore.set((p) => ({
       ...p,
-      xpToday: (p.xpDay === p.day ? p.xpToday : 0) + Math.max(0, amount),
+      xpToday: (p.xpDay === p.day ? p.xpToday : 0) + delta,
       xpDay: p.day,
+      totalXP: p.totalXP + delta,
+    }));
+  },
+
+  markBlindAuditCompleted() {
+    progressStore.set((p) => ({
+      ...p,
+      lastBlindAuditXP: p.totalXP,
     }));
   },
 
@@ -267,14 +295,16 @@ export const progressActions = {
         patch.reviewKey && patch.reviewRecord
           ? { ...p.reviewedByDay, [patch.reviewKey]: patch.reviewRecord }
           : p.reviewedByDay;
+      const delta = Math.max(0, patch.xpGain ?? 0);
       return {
         ...p,
         fsrs: patch.fsrs,
         fire: patch.fire,
         bkt: patch.bkt,
         reviewedByDay: nextReviewedByDay,
-        xpToday: (p.xpDay === p.day ? p.xpToday : 0) + (patch.xpGain ?? 0),
+        xpToday: (p.xpDay === p.day ? p.xpToday : 0) + delta,
         xpDay: p.day,
+        totalXP: p.totalXP + delta,
       };
     });
   },

@@ -1,13 +1,15 @@
 /** Экран «Экзамен»:
- *  - Слепые контроли Д7 / Д14 / Д21 / Д28 (CONTROL_SETS) с блокировкой справочника;
+ *  - Слепые контроли Д7 / Д14 / Д21 / Д28 (CONTROL_SETS) со строгими 7 правилами антиспойлера
+ *    (монохромный режим, нейтральная нумерация «Задача 1 из 4», скрытый заголовок набора, блокировка справочника);
+ *  - Слепой аудит каждые 120 XP (3 задачи из изученных тем без ярлыка темы и подсказок);
  *  - Пробный билет (buildTicket + строго toBlindItemDTO(item, false) до сдачи) с 3-мин таймером на скелет ответа;
- *  - Чек-лист всех 32 / 45 экзаменационных вопросов ПИМУ. */
+ *  - Чек-лист всех 45 / 32 экзаменационных вопросов ПИМУ. */
 import { useEffect, useMemo, useState } from 'react';
 import { buildTicket, toBlindItemDTO, type Ticket } from '../core/ticketGenerator';
 import { EXAM_QUESTIONS_45, WEEK1_PROBLEMS } from '../data/pimuExamBank';
 import { PHOTO_TASKS_33 } from '../data/pimuExtraBank';
 import { CONTROL_SETS, getTaskSpec } from '../state/problemSpecs';
-import { progressActions, progressStore } from '../state/progress';
+import { isBlindAuditDue, progressActions, progressStore } from '../state/progress';
 import { buildTicketPool } from '../state/session';
 import { settingsActions, settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
@@ -15,22 +17,68 @@ import { Bar } from '../ui/Bar';
 import { Pair } from '../ui/Pair';
 import { ProblemCard } from '../ui/ProblemCard';
 
-export type ExamMode = 'control' | 'mock' | 'checklist';
+export type ExamMode = 'control' | 'mock' | 'checklist' | 'audit';
 
-function findConditionForTask(taskId: string): { title: string; condition: string } {
+function findConditionForTask(taskId: string): { title: string; condition: string; topicId: string } {
   if (taskId.startsWith('PT-')) {
     const num = Number(taskId.slice(3));
     const pt = PHOTO_TASKS_33.find((x) => x.id === num);
-    if (pt) return { title: `Задача №${pt.id}`, condition: pt.prompt };
+    if (pt) return { title: `Задача №${pt.id}`, condition: pt.prompt, topicId: pt.topicId };
   }
   for (const wd of WEEK1_PROBLEMS) {
     for (const p of wd.problems) {
       if (`W1-D${wd.day}-${p.id}` === taskId) {
-        return { title: `День ${wd.day} · ${p.id}`, condition: p.condition };
+        return { title: `День ${wd.day} · ${p.id}`, condition: p.condition, topicId: wd.topicId };
       }
     }
   }
-  return { title: taskId, condition: taskId };
+  return { title: taskId, condition: taskId, topicId: 'T1' };
+}
+
+/** Выбор 3 задач из разных (по возможности уже изученных) тем для слепого аудита 120 XP. */
+function pickBlindAuditTasks(
+  reviewedTopicIds: string[],
+  scope: 'core32' | 'extended45',
+  seed: number,
+): string[] {
+  const candidates: { id: string; topicId: string }[] = [];
+  for (const wd of WEEK1_PROBLEMS) {
+    for (const p of wd.problems) {
+      const id = `W1-D${wd.day}-${p.id}`;
+      if (getTaskSpec(id)) candidates.push({ id, topicId: wd.topicId });
+    }
+  }
+  for (const pt of PHOTO_TASKS_33) {
+    if (scope === 'core32' && pt.scope === 'extended45') continue;
+    const id = `PT-${pt.id}`;
+    if (getTaskSpec(id)) candidates.push({ id, topicId: pt.topicId });
+  }
+
+  const reviewedSet = new Set(reviewedTopicIds);
+  const preferred = candidates.filter((c) => reviewedSet.has(c.topicId));
+  const pool = preferred.length >= 3 ? preferred : candidates;
+
+  // Детерминированное перемешивание по seed, чтобы аудит не менялся при перерендере
+  const shuffled = [...pool].sort((a, b) => {
+    const ha = (a.id.split('').reduce((s, ch) => s * 31 + ch.charCodeAt(0), seed) >>> 0) % 997;
+    const hb = (b.id.split('').reduce((s, ch) => s * 31 + ch.charCodeAt(0), seed) >>> 0) % 997;
+    return ha - hb;
+  });
+
+  const picked: string[] = [];
+  const usedTopics = new Set<string>();
+  for (const item of shuffled) {
+    if (picked.length >= 3) break;
+    if (!usedTopics.has(item.topicId)) {
+      usedTopics.add(item.topicId);
+      picked.push(item.id);
+    }
+  }
+  for (const item of shuffled) {
+    if (picked.length >= 3) break;
+    if (!picked.includes(item.id)) picked.push(item.id);
+  }
+  return picked;
 }
 
 export function ExamView({
@@ -51,7 +99,14 @@ export function ExamView({
     controlDays.includes(initialControlDay) ? initialControlDay : 7,
   );
   const [controlActive, setControlActive] = useState(false);
+  const [controlFinished, setControlFinished] = useState(false);
   const [controlResults, setControlResults] = useState<Record<string, boolean>>({});
+
+  // Слепой аудит каждые 120 XP
+  const [auditSeed, setAuditSeed] = useState<number>(() => Math.max(1, progress.totalXP + progress.day));
+  const [auditActive, setAuditActive] = useState(false);
+  const [auditFinished, setAuditFinished] = useState(false);
+  const [auditResults, setAuditResults] = useState<Record<string, boolean>>({});
 
   // Пробный билет
   const [ticket, setTicket] = useState<Ticket | null>(null);
@@ -62,8 +117,8 @@ export function ExamView({
   const [timerRunning, setTimerRunning] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
 
-  // Синхронизация блокировки справочника на время активного слепого режима
-  const isBlindActive = controlActive || (ticket !== null && !ticketRevealed);
+  // Синхронизация блокировки справочника на время любого активного слепого режима
+  const isBlindActive = controlActive || auditActive || (ticket !== null && !ticketRevealed);
   useEffect(() => {
     settingsActions.setBlindLock(isBlindActive);
     return () => settingsActions.setBlindLock(false);
@@ -122,6 +177,14 @@ export function ExamView({
   const activeControl = CONTROL_SETS[controlDay] ?? CONTROL_SETS[7];
   const controlSolvedCount = Object.values(controlResults).filter(Boolean).length;
 
+  const auditTaskIds = useMemo(
+    () => pickBlindAuditTasks(Object.keys(progress.fsrs), settings.scope, auditSeed),
+    [auditSeed, progress.fsrs, settings.scope],
+  );
+  const auditSolvedCount = Object.values(auditResults).filter(Boolean).length;
+  const auditDue = isBlindAuditDue(progress);
+  const xpSinceAudit = Math.max(0, progress.totalXP - progress.lastBlindAuditXP);
+
   const maxQ = settings.scope === 'extended45' ? 45 : 32;
   const scopedQuestions = useMemo(
     () => EXAM_QUESTIONS_45.filter((q) => q.id <= maxQ),
@@ -139,7 +202,7 @@ export function ExamView({
           <div>
             <h1 className="lab-h1">Экзамен и слепой контроль</h1>
             <p className="m-0 text-sm lab-muted">
-              Проверка реальной памяти без ярлыка темы, подсказок и справочника.
+              Проверка реальной памяти без ярлыка темы, подсказок, цветовых маркеров и справочника.
             </p>
           </div>
           <div className="seg-group flex-wrap">
@@ -162,18 +225,26 @@ export function ExamView({
             <button
               type="button"
               className="seg-btn"
+              data-active={mode === 'audit'}
+              onClick={() => onModeChange('audit')}
+            >
+              Слепой аудит{auditDue ? ' (готов)' : ''}
+            </button>
+            <button
+              type="button"
+              className="seg-btn"
               data-active={mode === 'checklist'}
               onClick={() => onModeChange('checklist')}
             >
-              Билетные вопросы ({closedCount}/{maxQ})
+              Вопросы ({closedCount}/{maxQ})
             </button>
           </div>
         </div>
 
         {isBlindActive && (
-          <div className="card-tint-co text-sm flex flex-wrap items-center justify-between gap-2">
+          <div className="card-subtle text-sm flex flex-wrap items-center justify-between gap-2 border border-[var(--bd-strong)]">
             <span>
-              <strong>Слепой режим активен:</strong> справочник и подсказки временно заблокированы до завершения попытки.
+              <strong>Слепой режим активен:</strong> темы, цветовые подсказки и справочник скрыты до завершения попытки.
             </span>
           </div>
         )}
@@ -187,7 +258,7 @@ export function ExamView({
               <div className="space-y-1">
                 <h2 className="lab-h2">Сгенерировать экзаменационный билет</h2>
                 <p className="m-0 text-sm lab-muted">
-                  Формат ПИМУ: 2 теоретических вопроса из разных разделов + 1 расчётная или ОВР-задача.
+                  Формат ПИМУ ({maxQ} вопросов): 2 теоретических вопроса из разных разделов + 1 расчётная или ОВР-задача.
                   До нажатия «Сдать билет» скрыты темы, названия законов, подсказки и ответы.
                 </p>
               </div>
@@ -201,7 +272,7 @@ export function ExamView({
               </div>
             </section>
           ) : (
-            <section className="space-y-4">
+            <section className="space-y-4" data-blind-monochrome={!ticketRevealed ? 'true' : undefined}>
               <div className="card flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-xs lab-muted uppercase tracking-wide">
@@ -245,7 +316,7 @@ export function ExamView({
                   return (
                     <article key={id} className="card space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--ac)' }}>
+                        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: ticketRevealed ? 'var(--ac)' : 'var(--mu)' }}>
                           {kind}
                         </span>
                         {ticketRevealed && revealedTopic && (
@@ -351,7 +422,7 @@ export function ExamView({
         </div>
       )}
 
-      {/* ── Режим 2: Слепые контроли Д7 / Д14 / Д21 / Д28 ─────────────────── */}
+      {/* ── Режим 2: Слепые контроли Д7 / Д14 / Д21 / Д28 (7 правил антиспойлера) ── */}
       {mode === 'control' && (
         <div className="space-y-4">
           <div className="card flex flex-wrap items-center justify-between gap-3">
@@ -365,6 +436,7 @@ export function ExamView({
                   onClick={() => {
                     setControlDay(d);
                     setControlActive(false);
+                    setControlFinished(false);
                     setControlResults({});
                   }}
                 >
@@ -373,31 +445,74 @@ export function ExamView({
               ))}
             </div>
             {!controlActive ? (
-              <button type="button" className="btn btn-mint btn-sm" onClick={() => setControlActive(true)}>
+              <button
+                type="button"
+                className="btn btn-mint btn-sm"
+                onClick={() => {
+                  setControlActive(true);
+                  setControlFinished(false);
+                  setControlResults({});
+                }}
+              >
                 Начать слепой контроль Д{controlDay}
               </button>
             ) : (
-              <button type="button" className="btn btn-sm" onClick={() => setControlActive(false)}>
-                Завершить и разблокировать справочник
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setControlActive(false);
+                  setControlFinished(true);
+                }}
+              >
+                Завершить и раскрыть темы
               </button>
             )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Pair label="Набор" value={activeControl.title} />
+            {/* Антиспойлер: пока контроль активен, скрываем название набора с темами! */}
+            <Pair
+              label="Набор"
+              value={controlActive ? `Слепой набор Д${controlDay} (темы скрыты)` : activeControl.title}
+            />
             <Pair
               label="Зачтено задач в контроле"
               value={`${controlSolvedCount} / ${activeControl.taskIds.length}`}
-              tone={controlSolvedCount === activeControl.taskIds.length ? 'ct' : 'ac'}
+              tone={controlActive ? 'ac' : controlSolvedCount === activeControl.taskIds.length ? 'ct' : 'ac'}
             />
           </div>
 
           {!controlActive ? (
-            <div className="card-subtle text-sm lab-muted">
-              Нажми «Начать слепой контроль Д{controlDay}», чтобы открыть 4 задачи без ярлыка темы, подсказок и справочника.
-            </div>
+            controlFinished ? (
+              <section className="card space-y-3">
+                <div className="font-semibold" style={{ color: 'var(--ct)' }}>
+                  Итог слепого контроля Д{controlDay}: {controlSolvedCount} из {activeControl.taskIds.length}
+                </div>
+                <div className="space-y-1.5 text-sm">
+                  {activeControl.taskIds.map((tid, idx) => {
+                    const info = findConditionForTask(tid);
+                    const ok = controlResults[tid] === true;
+                    return (
+                      <div key={tid} className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-[var(--bd)] last:border-0">
+                        <span>
+                          <strong>Задача {idx + 1}</strong> · Тема {info.topicId} ({info.title})
+                        </span>
+                        <span className="font-semibold" style={{ color: ok ? 'var(--ct)' : 'var(--co)' }}>
+                          {ok ? '✓ Верно' : 'Повторить'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : (
+              <div className="card-subtle text-sm lab-muted">
+                Нажми «Начать слепой контроль Д{controlDay}», чтобы открыть {activeControl.taskIds.length} задачи в строгом монохромном режиме без ярлыка темы, подсказок и справочника.
+              </div>
+            )
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3" data-blind-monochrome="true">
               {activeControl.taskIds.map((tid, idx) => {
                 const spec = getTaskSpec(tid);
                 if (!spec) return null;
@@ -406,7 +521,7 @@ export function ExamView({
                   <ProblemCard
                     key={`${controlDay}-${tid}`}
                     spec={spec}
-                    title={`Контроль Д${controlDay} · Задача ${idx + 1}`}
+                    title={`Задача ${idx + 1} из ${activeControl.taskIds.length}`}
                     condition={info.condition}
                     blindMode
                     onSolved={(ok) => setControlResults((prev) => ({ ...prev, [tid]: ok }))}
@@ -418,7 +533,92 @@ export function ExamView({
         </div>
       )}
 
-      {/* ── Режим 3: Чек-лист вопросов программы ──────────────────────────── */}
+      {/* ── Режим 3: Слепой аудит каждые 120 XP (3 задачи без ярлыка) ───────── */}
+      {mode === 'audit' && (
+        <div className="space-y-4">
+          <section className="card flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h2 className="lab-h2">Слепой аудит памяти (каждые 120 XP)</h2>
+              <p className="m-0 text-sm lab-muted">
+                Накоплено с прошлого аудита: <strong className="num">{xpSinceAudit} / 120 XP</strong>.
+                {' '}3 задачи из разных тем — нейтральная нумерация, единый формат ввода, монохром и заблокированный справочник.
+              </p>
+            </div>
+            {!auditActive ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm shrink-0"
+                onClick={() => {
+                  setAuditSeed((s) => s + 7);
+                  setAuditResults({});
+                  setAuditFinished(false);
+                  setAuditActive(true);
+                }}
+              >
+                Начать слепой аудит (3 задачи) →
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-mint btn-sm shrink-0"
+                onClick={() => {
+                  setAuditActive(false);
+                  setAuditFinished(true);
+                  progressActions.markBlindAuditCompleted();
+                }}
+              >
+                Завершить аудит и раскрыть темы
+              </button>
+            )}
+          </section>
+
+          {auditActive && (
+            <div className="space-y-3" data-blind-monochrome="true">
+              {auditTaskIds.map((tid, idx) => {
+                const spec = getTaskSpec(tid);
+                if (!spec) return null;
+                const info = findConditionForTask(tid);
+                return (
+                  <ProblemCard
+                    key={`audit-${auditSeed}-${tid}`}
+                    spec={spec}
+                    title={`Задача ${idx + 1} из ${auditTaskIds.length}`}
+                    condition={info.condition}
+                    blindMode
+                    onSolved={(ok) => setAuditResults((prev) => ({ ...prev, [tid]: ok }))}
+                  />
+                );
+              })}
+            </div>
+          )}
+
+          {!auditActive && auditFinished && (
+            <section className="card space-y-3">
+              <div className="font-semibold" style={{ color: 'var(--ct)' }}>
+                Слепой аудит завершён: {auditSolvedCount} из {auditTaskIds.length} · счётчик 120 XP обнулён
+              </div>
+              <div className="space-y-1.5 text-sm">
+                {auditTaskIds.map((tid, idx) => {
+                  const info = findConditionForTask(tid);
+                  const ok = auditResults[tid] === true;
+                  return (
+                    <div key={tid} className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-[var(--bd)] last:border-0">
+                      <span>
+                        <strong>Задача {idx + 1}</strong> · Тема {info.topicId} ({info.title})
+                      </span>
+                      <span className="font-semibold" style={{ color: ok ? 'var(--ct)' : 'var(--co)' }}>
+                        {ok ? '✓ Верно' : 'Взять на повтор'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* ── Режим 4: Чек-лист вопросов программы (45 / 32) ─────────────────── */}
       {mode === 'checklist' && (
         <section className="card space-y-4">
           <Bar label="Готовность по экзаменационным вопросам" value={closedCount} max={maxQ} tone="ct" />

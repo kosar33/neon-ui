@@ -20,10 +20,19 @@ import {
 } from '../state/sessionGreeting';
 import { settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
+import {
+  applyLockedChoice,
+  INITIAL_DAY3,
+  INITIAL_DAY4,
+  resolveInitialScreenIdx,
+  tunnelHistoryActions,
+  tunnelHistoryStore,
+} from '../state/tunnelHistory';
 import { BalanceBeamSVG } from '../ui/BalanceBeamSVG';
 import { ChemFormula } from '../ui/ChemFormula';
+import { DayPickerButton } from '../ui/DayPickerButton';
 import { DuetEntryStage } from '../ui/DuetEntryStage';
-import { MemorySymbol } from '../ui/MemorySymbol';
+import { InteractiveFormula } from '../ui/InteractiveFormula';
 import { StuckLadderTask, type StuckLadderSpec } from '../ui/StuckLadderTask';
 import { ToolsDrawer } from '../ui/ToolsDrawer';
 
@@ -188,6 +197,10 @@ export function Day34TunnelScript({
   onNextDay,
   seamlessTransition = false,
   initialScreenIdx,
+  onSelectDay,
+  onJumpToDayStep,
+  returnContext = null,
+  onReturnBack,
 }: {
   day: 3 | 4;
   onPrevDay: () => void;
@@ -208,28 +221,49 @@ export function Day34TunnelScript({
   const countdown = useExamCountdown(settings.examDate);
   const greeting = getTimeGreeting();
 
+  const savedInit = useMemo(
+    () => (day === 3 ? tunnelHistoryStore.get().day3 : tunnelHistoryStore.get().day4),
+    [day],
+  );
+  const alreadyCompletedInProgress =
+    progress.done.includes(`day${day}-tunnel-complete`) || Boolean(progress.reviewedByDay[`${day}:T2`]);
+
   const showFullGreeting = useMemo(
     () => shouldShowFullGreeting(readLastGreetedAtMs(), Date.now(), seamlessTransition),
     [day, seamlessTransition],
   );
   const bridgeCopy = useMemo(() => getDayBridgeCopy(day), [day]);
 
-  const [screenIdx, setScreenIdx] = useState(initialScreenIdx ?? 0);
-  const [maxReachedIdx, setMaxReachedIdx] = useState(0);
+  const [completed, setCompleted] = useState(savedInit.completed || alreadyCompletedInProgress);
+  const [screenIdx, setScreenIdx] = useState(() =>
+    resolveInitialScreenIdx({
+      requestedIdx: initialScreenIdx,
+      savedScreenIdx: savedInit.screenIdx,
+      maxReachedIdx: savedInit.maxReachedIdx,
+      completed: savedInit.completed || alreadyCompletedInProgress,
+      maxIdx: DAY34_SCREENS.length - 1,
+    }),
+  );
+  const [maxReachedIdx, setMaxReachedIdx] = useState(() =>
+    Math.max(
+      savedInit.maxReachedIdx,
+      savedInit.completed || alreadyCompletedInProgress ? DAY34_SCREENS.length - 1 : 0,
+      initialScreenIdx ?? 0,
+    ),
+  );
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [resetNonce, setResetNonce] = useState(0);
 
   // Экран 1: Весы C₁·V₁ = C₂·V₂ (слева 20 мл × 0,10 н = 2,00 ммоль-экв)
-  const [v2Scale, setV2Scale] = useState(12.0);
+  const [v2Scale, setV2Scale] = useState(savedInit.v2Scale);
   const leftEquiv = 2.0;
   const rightEquiv = Number((v2Scale * 0.1).toFixed(2));
   const scaleBalanced = Math.abs(rightEquiv - leftEquiv) <= 0.05;
 
   // Экран 2: Интерактивная бюретка + живая S-кривая из protolyticSolver.ts
-  const [analyteKind, setAnalyteKind] = useState<'strong_acid' | 'weak_acid'>(
-    day === 4 ? 'weak_acid' : 'strong_acid',
-  );
-  const [indicator, setIndicator] = useState<'phen' | 'mo'>('phen');
-  const [volAdded, setVolAdded] = useState(15.0);
+  const [analyteKind, setAnalyteKind] = useState<'strong_acid' | 'weak_acid'>(savedInit.analyteKind);
+  const [indicator, setIndicator] = useState<'phen' | 'mo'>(savedInit.indicator);
+  const [volAdded, setVolAdded] = useState(savedInit.volAdded);
   const [dropPulse, setDropPulse] = useState(0);
 
   // Параметры титрования: 25 мл 0,10 М кислоты титруем 0,10 М NaOH → V_eq = 25,0 мл
@@ -263,9 +297,9 @@ export function Day34TunnelScript({
   const indicatorFitsJump = indicatorPT >= jump.jumpLo && indicatorPT <= jump.jumpHi;
   const flaskStyle = getFlaskColor(currentPH, indicator);
 
-  // Экран 3: Боевые задачи + сухой MCQ без спойлеров
-  const [taskSolved, setTaskSolved] = useState(false);
-  const [mcqPick, setMcqPick] = useState<string | null>(null);
+  // Экран 3: Боевые задачи + сухой MCQ без спойлеров (заблокированный выбор)
+  const [taskSolved, setTaskSolved] = useState(savedInit.taskSolved);
+  const [mcqPick, setMcqPick] = useState<string | null>(savedInit.mcqPick);
   const mcqCorrectId = day === 3 ? 'phen' : 'alkaline';
 
   // Экран 4: FSRS-6 идемпотентность
@@ -273,6 +307,21 @@ export function Day34TunnelScript({
   const existingReview = progress.reviewedByDay[reviewKey];
 
   const screen = DAY34_SCREENS[screenIdx];
+
+  // Сохраняем историю прохождения Дня 3 или 4 в localStorage
+  useEffect(() => {
+    tunnelHistoryActions.patchDay34(day, {
+      screenIdx,
+      maxReachedIdx,
+      completed,
+      v2Scale,
+      analyteKind,
+      indicator,
+      volAdded,
+      taskSolved,
+      mcqPick,
+    });
+  }, [day, screenIdx, maxReachedIdx, completed, v2Scale, analyteKind, indicator, volAdded, taskSolved, mcqPick]);
 
   useEffect(() => {
     if (screen.id !== '0' || !showFullGreeting) return;
@@ -284,6 +333,30 @@ export function Day34TunnelScript({
     const clamped = Math.max(0, Math.min(DAY34_SCREENS.length - 1, idx));
     setScreenIdx(clamped);
     setMaxReachedIdx((m) => Math.max(m, clamped));
+    if (clamped === DAY34_SCREENS.length - 1) {
+      setCompleted(true);
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const handleSelectDay = (targetDay: number) => {
+    if (onSelectDay) onSelectDay(targetDay);
+    else progressActions.setDay(targetDay);
+  };
+
+  const handleResetDay = () => {
+    tunnelHistoryActions.resetDay(day);
+    const base = day === 3 ? INITIAL_DAY3 : INITIAL_DAY4;
+    setCompleted(false);
+    setV2Scale(base.v2Scale);
+    setAnalyteKind(base.analyteKind);
+    setIndicator(base.indicator);
+    setVolAdded(base.volAdded);
+    setTaskSolved(false);
+    setMcqPick(null);
+    setScreenIdx(1);
+    setMaxReachedIdx(1);
+    setResetNonce((n) => n + 1);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
@@ -311,6 +384,7 @@ export function Day34TunnelScript({
       reviewRecord: out.reviewRecord,
     });
     progressActions.markDone(`day${day}-tunnel-complete`, 10);
+    setCompleted(true);
   };
 
   // Координаты графика S-кривой (viewBox 0 0 280 185)
@@ -343,7 +417,7 @@ export function Day34TunnelScript({
           jumpTo(1);
         }}
         header={
-          <header className="flex items-center justify-between gap-2 px-5 py-4 max-w-3xl w-full mx-auto">
+          <header className="flex items-center justify-between gap-2 px-5 py-4 max-w-4xl w-full mx-auto">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
@@ -354,10 +428,10 @@ export function Day34TunnelScript({
                 ← День {day - 1}
               </button>
               <div
-                className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold tracking-wide num"
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold tracking-wide num"
                 style={{ color: 'rgba(240, 239, 233, 0.72)' }}
               >
-                <span>День {day} из 46</span>
+                <DayPickerButton currentDay={day} onSelectDay={handleSelectDay} heroVariant />
                 <span aria-hidden="true" style={{ opacity: 0.4 }}>·</span>
                 <span style={{ color: '#2de0c3' }}>{countdown.compactBadge}</span>
               </div>
@@ -390,21 +464,23 @@ export function Day34TunnelScript({
           <button
             type="button"
             className="btn btn-sm btn-ghost shrink-0"
-            onClick={() => jumpTo(screenIdx - 1)}
+            onClick={() => (completed && screenIdx <= 1 ? onPrevDay() : jumpTo(screenIdx - 1))}
             aria-label="Вернуться на предыдущий шаг"
           >
-            ← Назад
+            {completed && screenIdx <= 1 ? `← День ${day - 1}` : '← Назад'}
           </button>
 
           <div className="flex-1 flex flex-col items-center gap-1 min-w-0">
-            <div className="text-[11px] font-semibold lab-muted num">
-              День {day} / 46 · {screen.label}
-            </div>
+            <DayPickerButton
+              currentDay={day}
+              label={`День ${day} / 46 · ${screen.label}`}
+              onSelectDay={handleSelectDay}
+            />
             <div className="lesson-segments w-full" role="tablist" aria-label={`Шаги Дня ${day}`}>
               {DAY34_SCREENS.slice(1).map((s, i) => {
                 const idx = i + 1;
                 const state = idx < screenIdx ? 'done' : idx === screenIdx ? 'current' : 'todo';
-                const canClick = idx <= maxReachedIdx || idx <= screenIdx;
+                const canClick = completed || idx <= maxReachedIdx || idx <= screenIdx;
                 return (
                   <button
                     key={s.id}
@@ -432,6 +508,25 @@ export function Day34TunnelScript({
       </header>
 
       <main className="lesson-stage space-y-5">
+        {returnContext && onReturnBack && (
+          <div className="card-tint-ct flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <span>Ты перешёл из формулы, чтобы освежить понятие.</span>
+            <button type="button" className="btn btn-sm btn-primary shrink-0" onClick={onReturnBack}>
+              ← Вернуться: {returnContext.label}
+            </button>
+          </div>
+        )}
+
+        {!returnContext && completed && (
+          <div className="card-subtle flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+            <span className="lab-muted">
+              <strong style={{ color: 'var(--ct)' }}>День {day} пройден</strong> · листаешь сохранённые решения по полоске шагов сверху
+            </span>
+            <button type="button" className="btn btn-sm btn-ghost shrink-0" onClick={handleResetDay}>
+              Пройти заново
+            </button>
+          </div>
+        )}
         {/* ── ЭКРАН 1: Весы закона эквивалентов C₁·V₁ = C₂·V₂ ── */}
         {screen.id === '1' && (
           <section className="space-y-4">
@@ -473,16 +568,72 @@ export function Day34TunnelScript({
                 className="w-full accent-[var(--ac)] cursor-pointer"
               />
 
-              <div className="card-subtle space-y-1.5 katex-display-wrap text-sm">
-                <ChemFormula tex={String.raw`C_1 \cdot V_1 = C_2 \cdot V_2`} display />
-                <div className="flex flex-wrap items-center gap-2 text-xs lab-muted">
-                  <span>Знакомые понятия:</span>
-                  <MemorySymbol
-                    tex="C_{\text{н}}"
-                    introducedInLabel="День 2 · Эквиваленты и нормальность"
-                    onJumpBack={onPrevDay}
-                  />
-                </div>
+              <div className="card-subtle p-4 sm:p-5">
+                <InteractiveFormula
+                  parts={[
+                    {
+                      kind: 'token',
+                      token: {
+                        id: 'C1',
+                        tex: 'C_1',
+                        label: 'Нормальность раствора в колбе (н)',
+                        explanation:
+                          'Нормальная концентрация анализируемого раствора (кислоты HCl): сколько моль-эквивалентов в 1 литре.',
+                        sourceLabel: 'День 2 · Формулы нормальности',
+                        onJump: () =>
+                          onJumpToDayStep
+                            ? onJumpToDayStep(2, 3, {
+                                day,
+                                screenIdx: 1,
+                                label: `День ${day} · Весы`,
+                              })
+                            : onPrevDay(),
+                      },
+                    },
+                    { kind: 'op', text: '·' },
+                    {
+                      kind: 'token',
+                      token: {
+                        id: 'V1',
+                        tex: 'V_1',
+                        label: 'Объём пробы в колбе (мл)',
+                        explanation:
+                          'Сколько миллилитров исследуемой кислоты отобрали пипеткой в колбу (в опыте выше — 20,0 мл).',
+                      },
+                    },
+                    { kind: 'op', text: '=' },
+                    {
+                      kind: 'token',
+                      token: {
+                        id: 'C2',
+                        tex: 'C_2',
+                        label: 'Нормальность титранта в бюретке (н)',
+                        explanation:
+                          'Точно известная нормальная концентрация раствора NaOH в бюретке (0,10 н).',
+                        sourceLabel: 'День 2 · Формулы нормальности',
+                        onJump: () =>
+                          onJumpToDayStep
+                            ? onJumpToDayStep(2, 3, {
+                                day,
+                                screenIdx: 1,
+                                label: `День ${day} · Весы`,
+                              })
+                            : onPrevDay(),
+                      },
+                    },
+                    { kind: 'op', text: '·' },
+                    {
+                      kind: 'token',
+                      token: {
+                        id: 'V2',
+                        tex: 'V_2',
+                        label: 'Объём титранта из бюретки (мл)',
+                        explanation:
+                          'Сколько миллилитров NaOH ушло ровно до точки эквивалентности, когда число «билетов» H⁺ и OH⁻ сравнялось.',
+                      },
+                    },
+                  ]}
+                />
               </div>
 
               {scaleBalanced ? (
@@ -768,6 +919,7 @@ export function Day34TunnelScript({
             </div>
 
             <StuckLadderTask
+              key={`day${day}-task-${resetNonce}`}
               spec={day === 3 ? DAY3_TASK_SPEC : DAY4_TASK_SPEC}
               onMastered={() => {
                 setTaskSolved(true);
@@ -775,7 +927,7 @@ export function Day34TunnelScript({
               }}
             />
 
-            {/* Сухой MCQ без спойлеров */}
+            {/* Сухой MCQ без спойлеров — выбор блокируется сразу после клика */}
             <div className="card space-y-4">
               <div className="text-xs font-semibold" style={{ color: 'var(--co)' }}>
                 Экзаменационный вопрос · Без подсказок в вариантах
@@ -799,11 +951,12 @@ export function Day34TunnelScript({
                       { id: 'alkaline', label: 'Щелочная (pH > 7)' },
                     ]
                 ).map((opt) => {
+                  const locked = mcqPick !== null;
                   const chosen = mcqPick === opt.id;
                   const isRight = opt.id === mcqCorrectId;
                   let border: string | undefined;
                   let bg: string | undefined;
-                  if (mcqPick !== null) {
+                  if (locked) {
                     if (isRight) {
                       border = 'var(--ct)';
                       bg = 'var(--ct-soft)';
@@ -816,16 +969,35 @@ export function Day34TunnelScript({
                     <button
                       key={opt.id}
                       type="button"
-                      className="btn btn-lg"
-                      style={{ borderColor: border, background: bg }}
+                      disabled={locked}
+                      data-choice-locked={locked ? 'true' : 'false'}
+                      data-chosen={chosen ? 'true' : 'false'}
+                      className="btn btn-lg flex-col gap-0.5 py-2.5 h-auto"
+                      style={{
+                        borderColor: border,
+                        background: bg,
+                        opacity: locked && !chosen && !isRight ? 0.5 : 1,
+                      }}
                       onClick={() => {
-                        setMcqPick(opt.id);
-                        if (opt.id === mcqCorrectId) {
+                        if (mcqPick !== null) return;
+                        const lockedPick = applyLockedChoice(mcqPick, opt.id);
+                        setMcqPick(lockedPick);
+                        if (lockedPick === mcqCorrectId) {
                           progressActions.markDone(`day${day}-titration-mcq`, 10);
                         }
                       }}
                     >
-                      {opt.label}
+                      <span>{opt.label}</span>
+                      {locked && chosen && (
+                        <span className="text-[11px] font-semibold" style={{ color: isRight ? 'var(--ct)' : 'var(--bad)' }}>
+                          {isRight ? 'Твой выбор · верно ✓' : 'Твой выбор'}
+                        </span>
+                      )}
+                      {locked && !chosen && isRight && (
+                        <span className="text-[11px] font-semibold" style={{ color: 'var(--ct)' }}>
+                          Верный ответ
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -922,7 +1094,15 @@ export function Day34TunnelScript({
               <button type="button" className="btn btn-ghost" onClick={() => jumpTo(3)}>
                 ← Вернуться к задаче
               </button>
-              <button type="button" className="btn btn-mint btn-lg" onClick={onNextDay}>
+              <button
+                type="button"
+                className="btn btn-mint btn-lg"
+                onClick={() => {
+                  setCompleted(true);
+                  tunnelHistoryActions.patchDay34(day, { completed: true });
+                  onNextDay();
+                }}
+              >
                 Открыть День {day + 1} →
               </button>
             </div>
