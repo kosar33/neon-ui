@@ -28,12 +28,14 @@ export function TunnelSpecialDayView({
   onNextDay,
   onPrevDay,
   onOpenTopic,
+  onOpenPrint,
 }: {
   route: SpecialRoute;
   onSelectDay: (targetDay: number) => void;
   onNextDay: () => void;
   onPrevDay: () => void;
   onOpenTopic?: (topicId: string) => void;
+  onOpenPrint?: () => void;
 }) {
   const saved = tunnelHistoryStore.get().sessions[route.day];
   const [completed, setCompleted] = useState(Boolean(saved?.completed));
@@ -163,7 +165,9 @@ export function TunnelSpecialDayView({
         {route.kind === 'taper' && (
           <ReferenceView
             nav={{
-              go: () => undefined,
+              go: (target) => {
+                if (target === 'print') onOpenPrint?.();
+              },
               startSession: (tid) => onOpenTopic?.(tid),
             }}
           />

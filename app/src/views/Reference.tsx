@@ -18,15 +18,17 @@ import {
   SILVER_CHLORIDE_ELECTRODE,
   THERMO_TABLE,
 } from '../chem/referenceData';
+import { COMPARISON_TABLES, SYNTHESIS_BRIDGES } from '../data/pedagogyPack';
 import { FORMULA_TEX } from '../data/pimuExamBank';
 import { ANALYTICAL_REACTIONS_22 } from '../data/pimuExtraBank';
 import { settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
 import { ChemFormula, ionStringToTex } from '../ui/ChemFormula';
+import { ComparisonTableCard } from '../ui/ComparisonTableCard';
 import { Pair } from '../ui/Pair';
 import type { NavApi } from '../App';
 
-type RefSection = 'formulas' | 'tables' | 'analytical' | 'errata';
+type RefSection = 'formulas' | 'comparisons' | 'tables' | 'analytical' | 'errata';
 
 const FORMULA_LABELS: Record<keyof typeof FORMULA_TEX, string> = {
   hess: 'Закон Гесса (энтальпия реакции)',
@@ -121,6 +123,9 @@ export function ReferenceView({ nav }: { nav: NavApi }) {
               <button type="button" className="seg-btn" data-active={sec === 'formulas'} onClick={() => setSec('formulas')}>
                 Лист формул (Д46)
               </button>
+              <button type="button" className="seg-btn" data-active={sec === 'comparisons'} onClick={() => setSec('comparisons')}>
+                Сравнения и мосты
+              </button>
               <button type="button" className="seg-btn" data-active={sec === 'tables'} onClick={() => setSec('tables')}>
                 Таблицы 1–8
               </button>
@@ -131,12 +136,54 @@ export function ReferenceView({ nav }: { nav: NavApi }) {
                 Errata и источники
               </button>
             </div>
-            <button type="button" className="btn btn-sm" onClick={() => window.print()}>
+            <button type="button" className="btn btn-sm" onClick={() => nav.go('print')}>
+              Пакет билетов (45)
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => window.print()}>
               Печать
             </button>
           </div>
         </div>
       </header>
+
+      {/* ── Сводные таблицы сравнения и межтемные мосты ───────────────────── */}
+      {sec === 'comparisons' && (
+        <div className="space-y-5">
+          <div className="space-y-4">
+            {COMPARISON_TABLES.map((table) => (
+              <ComparisonTableCard key={table.id} table={table} />
+            ))}
+          </div>
+
+          <section className="space-y-3">
+            <h2 className="lab-h2">Межтемные мосты-суперузлы</h2>
+            <div className="space-y-3">
+              {SYNTHESIS_BRIDGES.map((bridge) => (
+                <article key={bridge.id} className="card space-y-3">
+                  <div className="space-y-1">
+                    <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ct)' }}>
+                      Связка {bridge.requiredTopics.join(' ∩ ')}
+                    </div>
+                    <h3 className="lab-h3">{bridge.title}</h3>
+                    <p className="m-0 text-sm lab-muted">{bridge.summary}</p>
+                  </div>
+                  <div className="katex-display-wrap py-1">
+                    <ChemFormula tex={bridge.formulaTex} display />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                    {bridge.links.map((lk, i) => (
+                      <div key={i} className="p-2.5 rounded-xl bg-[var(--fld)] border border-[var(--bd)] space-y-0.5">
+                        <div className="font-semibold" style={{ color: 'var(--ac)' }}>{lk.label}</div>
+                        <div className="lab-muted">{lk.detail}</div>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* ── Лист формул (День 46) ─────────────────────────────────────────── */}
       {sec === 'formulas' && (

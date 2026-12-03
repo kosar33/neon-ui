@@ -102,14 +102,25 @@ export default function App() {
 
   useEffect(() => {
     try {
-      if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-        updateSwRef.current = registerSW({
-          immediate: true,
-          onNeedRefresh() {
-            setNeedRefresh(true);
-          },
-        });
+      if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+      if (import.meta.env.DEV) {
+        // Очищаем возможный старый dev-sw.js, чтобы он не перехватывал модули после перезапуска
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          for (const reg of regs) {
+            if (reg.active?.scriptURL.includes('dev-sw')) {
+              reg.unregister().catch(() => undefined);
+            }
+          }
+        }).catch(() => undefined);
+        return;
       }
+      if (window.location.protocol === 'file:') return;
+      updateSwRef.current = registerSW({
+        immediate: true,
+        onNeedRefresh() {
+          setNeedRefresh(true);
+        },
+      });
     } catch {
       /* single-file или среда без SW */
     }
@@ -394,6 +405,7 @@ export default function App() {
             onPrevDay={() => goDay(progress.day - 1)}
             onNextDay={() => goDay(progress.day + 1)}
             onOpenTopic={(tid) => startSession(tid)}
+            onOpenPrint={() => go('print')}
           />
           {pwaOverlay}
         </FocusOverlayProvider>

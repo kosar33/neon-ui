@@ -91,7 +91,7 @@ describe('Методология: pedagogyPack (POE, Аудитор, 14 баго
     }
   });
 
-  it('покрывает скелетами «Святая Троица билета» все 45 вопросов экзамена ПИМУ', () => {
+  it('покрывает скелетами «Святая Троица билета» все 45 вопросов экзамена ПИМУ без сдвига номеров', () => {
     expect(EXAM_QUESTIONS_45.length).toBe(45);
     for (const q of EXAM_QUESTIONS_45) {
       const sk = getTicketSkeleton(q.id);
@@ -100,10 +100,22 @@ describe('Методология: pedagogyPack (POE, Аудитор, 14 баго
       expect(sk.clinicalAnchors.length).toBeGreaterThan(0);
       expect(sk.traps.length).toBeGreaterThan(0);
     }
+    expect(getTicketSkeleton(1).essence.toLowerCase()).toContain('термодинамик');
+    expect(getTicketSkeleton(4).essence.toLowerCase()).toContain('сопряжен');
+    expect(getTicketSkeleton(6).essence.toLowerCase()).toContain('порядк');
+    expect(getTicketSkeleton(7).essence.toLowerCase()).toContain('аррениус');
+    expect(getTicketSkeleton(8).essence.toLowerCase()).toContain('катализ');
+    expect(getTicketSkeleton(9).essence.toLowerCase()).toContain('равновеси');
+    expect(getTicketSkeleton(15).essence.toLowerCase()).toContain('оствальд');
+    expect(getTicketSkeleton(16).essence.toLowerCase()).toContain('деба');
   });
 
-  it('содержит сводные таблицы сравнения и 4 межтемных моста-суперузла', () => {
-    expect(COMPARISON_TABLES.length).toBeGreaterThanOrEqual(6);
+  it('содержит сводные таблицы сравнения (включая Т2 и Т3 без смешения) и 4 межтемных моста-суперузла', () => {
+    expect(COMPARISON_TABLES.length).toBeGreaterThanOrEqual(7);
+    const t2Tables = COMPARISON_TABLES.filter((t) => t.topicIds.includes('T2'));
+    expect(t2Tables.map((t) => t.id)).toEqual(['strong_vs_weak_titration']);
+    const t3Tables = COMPARISON_TABLES.filter((t) => t.topicIds.includes('T3'));
+    expect(t3Tables.map((t) => t.id)).toEqual(['perm_vs_iodo']);
     expect(SYNTHESIS_BRIDGES.length).toBe(4);
     for (const b of SYNTHESIS_BRIDGES) {
       expect(b.requiredTopics.length).toBeGreaterThanOrEqual(2);

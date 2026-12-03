@@ -17,13 +17,14 @@ import {
   type TwinQueueEntry,
 } from '../state/blindMixQueue';
 import { getTaskSpec } from '../state/problemSpecs';
-import { progressActions } from '../state/progress';
+import { progressActions, progressStore } from '../state/progress';
 import { settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
 import { ChemFormula, speciesToTex } from '../ui/ChemFormula';
+import { IonReactionsQuiz } from '../ui/IonReactionsQuiz';
 import { ProblemCard } from '../ui/ProblemCard';
 
-export type TrainerMode = 'redox' | 'bugs' | 'mix' | 'problems';
+export type TrainerMode = 'redox' | 'bugs' | 'mix' | 'ions' | 'problems';
 
 function bugTokenToTex(tok: BugToken): string {
   if (tok.e !== undefined) {
@@ -338,9 +339,12 @@ export function TrainerView({
   onModeChange: (m: TrainerMode) => void;
 }) {
   const settings = useStore(settingsStore);
+  const progress = useStore(progressStore);
   const [mixPart, setMixPart] = useState<1 | 2>(1);
   const [bugFilter, setBugFilter] = useState<'all' | 'photo' | 'tables'>('all');
   const [problemFilter, setProblemFilter] = useState<'all' | 'week1' | 'photo'>('all');
+  const [problemStatus, setProblemStatus] = useState<'all' | 'todo' | 'done'>('all');
+  const [problemQuery, setProblemQuery] = useState('');
   const [topicFilter, setTopicFilter] = useState<string>('ALL');
 
   const part1Pairs = useMemo(() => BLIND_MIX_PAIRS.filter((p) => p.part === 1), []);
@@ -391,15 +395,25 @@ export function TrainerView({
     [allProblems],
   );
 
-  const visibleProblems = useMemo(
-    () =>
-      allProblems.filter((p) => {
-        if (problemFilter !== 'all' && p.source !== problemFilter) return false;
-        if (topicFilter !== 'ALL' && p.topicId !== topicFilter) return false;
-        return true;
-      }),
-    [allProblems, problemFilter, topicFilter],
+  const solvedProblemCount = useMemo(
+    () => allProblems.filter((p) => progress.done.includes(p.id)).length,
+    [allProblems, progress.done],
   );
+
+  const visibleProblems = useMemo(() => {
+    const q = problemQuery.trim().toLowerCase();
+    return allProblems.filter((p) => {
+      if (problemFilter !== 'all' && p.source !== problemFilter) return false;
+      if (topicFilter !== 'ALL' && p.topicId !== topicFilter) return false;
+      const isDone = progress.done.includes(p.id);
+      if (problemStatus === 'done' && !isDone) return false;
+      if (problemStatus === 'todo' && isDone) return false;
+      if (q && !p.condition.toLowerCase().includes(q) && !p.title.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [allProblems, problemFilter, topicFilter, problemStatus, problemQuery, progress.done]);
 
   const activeQueue = mixPart === 1 ? queue1 : queue2;
   const setActiveQueue = mixPart === 1 ? setQueue1 : setQueue2;
@@ -424,8 +438,11 @@ export function TrainerView({
             <button type="button" className="seg-btn" data-active={mode === 'mix'} onClick={() => onModeChange('mix')}>
               Слепой микс (6+6)
             </button>
+            <button type="button" className="seg-btn" data-active={mode === 'ions'} onClick={() => onModeChange('ions')}>
+              Ионы (22)
+            </button>
             <button type="button" className="seg-btn" data-active={mode === 'problems'} onClick={() => onModeChange('problems')}>
-              Задачник ({allProblems.length})
+              Задачник ({solvedProblemCount}/{allProblems.length})
             </button>
           </div>
         </div>
@@ -538,39 +555,70 @@ export function TrainerView({
         </div>
       )}
 
+      {mode === 'ions' && <IonReactionsQuiz />}
+
       {mode === 'problems' && (
         <div className="space-y-4">
-          <div className="card flex flex-wrap items-center justify-between gap-3">
-            <div className="seg-group">
-              <button type="button" className="seg-btn" data-active={problemFilter === 'all'} onClick={() => setProblemFilter('all')}>
-                Все ({allProblems.length})
-              </button>
-              <button type="button" className="seg-btn" data-active={problemFilter === 'week1'} onClick={() => setProblemFilter('week1')}>
-                Неделя 1 (27)
-              </button>
-              <button type="button" className="seg-btn" data-active={problemFilter === 'photo'} onClick={() => setProblemFilter('photo')}>
-                Фото-банк
-              </button>
+          <div className="card space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="seg-group flex-wrap">
+                <button type="button" className="seg-btn" data-active={problemFilter === 'all'} onClick={() => setProblemFilter('all')}>
+                  Все ({allProblems.length})
+                </button>
+                <button type="button" className="seg-btn" data-active={problemFilter === 'week1'} onClick={() => setProblemFilter('week1')}>
+                  Неделя 1 (27)
+                </button>
+                <button type="button" className="seg-btn" data-active={problemFilter === 'photo'} onClick={() => setProblemFilter('photo')}>
+                  Фото-банк
+                </button>
+              </div>
+              <div className="seg-group">
+                <button type="button" className="seg-btn" data-active={problemStatus === 'all'} onClick={() => setProblemStatus('all')}>
+                  Все
+                </button>
+                <button type="button" className="seg-btn" data-active={problemStatus === 'todo'} onClick={() => setProblemStatus('todo')}>
+                  Нерешённые ({allProblems.length - solvedProblemCount})
+                </button>
+                <button type="button" className="seg-btn" data-active={problemStatus === 'done'} onClick={() => setProblemStatus('done')}>
+                  Решённые ({solvedProblemCount})
+                </button>
+              </div>
             </div>
-            <label className="text-sm flex items-center gap-2">
-              <span className="lab-muted">Тема:</span>
-              <select className="select-input" value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)}>
-                <option value="ALL">Все темы</option>
-                {topicIds.map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
-            </label>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="search"
+                className="chem-input chem-input-sans text-sm flex-1 min-w-[200px]"
+                placeholder="Поиск по условию (pH, осмос, буфер, BaCl₂, АТФ...)"
+                value={problemQuery}
+                onChange={(e) => setProblemQuery(e.target.value)}
+              />
+              <label className="text-sm flex items-center gap-2 shrink-0">
+                <span className="lab-muted">Тема:</span>
+                <select className="select-input" value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)}>
+                  <option value="ALL">Все темы</option>
+                  {topicIds.map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
 
           <div className="space-y-3">
-            {visibleProblems.map((p) => {
-              const spec = getTaskSpec(p.id);
-              if (!spec) return null;
-              return <ProblemCard key={p.id} spec={spec} title={p.title} condition={p.condition} />;
-            })}
+            {visibleProblems.length === 0 ? (
+              <div className="card text-sm lab-muted">
+                По текущему фильтру задач не найдено — сбрось фильтр или строку поиска.
+              </div>
+            ) : (
+              visibleProblems.map((p) => {
+                const spec = getTaskSpec(p.id);
+                if (!spec) return null;
+                return <ProblemCard key={p.id} spec={spec} title={p.title} condition={p.condition} />;
+              })
+            )}
           </div>
         </div>
       )}

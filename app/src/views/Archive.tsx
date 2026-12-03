@@ -230,9 +230,23 @@ export function ArchiveView({ nav }: { nav: NavApi }) {
       <section className="card space-y-3">
         <h2 className="lab-h2">Стабильность тем по FSRS-6</h2>
         {stragglers.length > 0 && (
-          <div className="card-tint-bad text-sm">
-            <strong>Темы для усиленного повторения: </strong>
-            {stragglers.map((s) => s.block).join(', ')} — прорешай по 2 задачи на бумаге с нуля.
+          <div className="card-tint-bad text-sm space-y-2">
+            <div>
+              <strong>Темы для усиленного повторения: </strong>
+              прорешай по 2 задачи на бумаге с нуля.
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {stragglers.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => nav.startSession(s.id)}
+                >
+                  Повторить {s.block} →
+                </button>
+              ))}
+            </div>
           </div>
         )}
         <div className="table-scroll">

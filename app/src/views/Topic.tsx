@@ -3,18 +3,30 @@
  *    4 тематических модуля по 3–4 темы вместо 13 кнопок в ряд;
  *  - Вид 2 (Выбранная тема): кнопка «Пройти пошагово →» + 3 чистые вкладки
  *    (Конспект и вопросы | Лаборатория | Задачи), без 4000px простыни. */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { buildCurriculum, nodesForScope, type CurriculumNode } from '../core/curriculum';
 import { predictInterval, type Grade } from '../core/fsrs6';
+import {
+  COMPARISON_TABLES,
+  POE_PREDICTIONS,
+  SYNTHESIS_BRIDGES,
+  TOPIC_AUDITOR_CHECKS,
+  getTicketSkeleton,
+} from '../data/pedagogyPack';
 import { EXAM_QUESTIONS_45, WEEK1_PROBLEMS } from '../data/pimuExamBank';
-import { EXTRA_THEORY_SKELETONS, PHOTO_TASKS_33 } from '../data/pimuExtraBank';
+import { PHOTO_TASKS_33 } from '../data/pimuExtraBank';
+import { TOPIC_INTERACTIVE_FORMULAS } from '../data/topicFormulas';
 import { renderLabForTopic } from '../labs';
+import { getIonQuizItems } from '../state/ionQuiz';
 import { getTaskSpec } from '../state/problemSpecs';
 import { progressActions, progressStore } from '../state/progress';
 import { markNodeKnown, reviewNode } from '../state/session';
 import { settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
 import { ChemFormula } from '../ui/ChemFormula';
+import { ComparisonTableCard } from '../ui/ComparisonTableCard';
+import { InteractiveFormula } from '../ui/InteractiveFormula';
+import { IonReactionsQuiz } from '../ui/IonReactionsQuiz';
 import { ProblemCard } from '../ui/ProblemCard';
 import type { NavApi } from '../App';
 
@@ -85,7 +97,15 @@ export function TopicView({
   const settings = useStore(settingsStore);
   const progress = useStore(progressStore);
   const [subTab, setSubTab] = useState<TopicSubTab>('overview');
+  const [formulaMode, setFormulaMode] = useState<'explore' | 'cloze'>('explore');
+  const [poePick, setPoePick] = useState<number | null>(null);
   const [reviewMsg, setReviewMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSubTab('overview');
+    setPoePick(null);
+    setReviewMsg(null);
+  }, [activeTopicId]);
 
   const topics = useMemo(() => {
     const curr = buildCurriculum(settings.scope);
@@ -100,10 +120,36 @@ export function TopicView({
     [active],
   );
 
-  const skeletons = useMemo(() => {
-    const qIds = new Set(questions.map((q) => q.id));
-    return EXTRA_THEORY_SKELETONS.filter((s) => qIds.has(s.questionId));
-  }, [questions]);
+  const skeletons = useMemo(
+    () => questions.map((q) => getTicketSkeleton(q.id)),
+    [questions],
+  );
+
+  const interactiveFormulas = useMemo(
+    () => (active ? TOPIC_INTERACTIVE_FORMULAS[active.id] ?? [] : []),
+    [active],
+  );
+
+  const topicTables = useMemo(
+    () => (active ? COMPARISON_TABLES.filter((t) => t.topicIds.includes(active.id)) : []),
+    [active],
+  );
+
+  const topicBridges = useMemo(
+    () => (active ? SYNTHESIS_BRIDGES.filter((b) => b.requiredTopics.includes(active.id)) : []),
+    [active],
+  );
+
+  const topicPoe = active ? POE_PREDICTIONS[active.id] ?? null : null;
+  const topicAuditor = active ? TOPIC_AUDITOR_CHECKS[active.id] ?? [] : [];
+  const bioIonGroup =
+    active && (active.id === 'EXT_BIO_S' || active.id === 'EXT_BIO_D' || active.id === 'EXT_BIO_P')
+      ? active.id
+      : null;
+  const bioIonCount = useMemo(
+    () => (bioIonGroup ? getIonQuizItems(bioIonGroup).length : 0),
+    [bioIonGroup],
+  );
 
   const topicProblems = useMemo(() => {
     if (!active) return [];
@@ -162,6 +208,7 @@ export function TopicView({
                         onClick={() => {
                           onSelectTopic(t.id);
                           setSubTab('overview');
+                          setPoePick(null);
                           setReviewMsg(null);
                         }}
                         className="card text-left transition-colors hover:border-[var(--ac)] cursor-pointer flex flex-col justify-between gap-3"
@@ -278,14 +325,82 @@ export function TopicView({
             data-active={subTab === 'problems'}
             onClick={() => setSubTab('problems')}
           >
-            Задачи ({topicProblems.length})
+            {bioIonGroup ? `Тренажёр ионов (${bioIonCount})` : `Задачи (${topicProblems.length})`}
           </button>
         </div>
       </header>
 
-      {/* Вкладка 1: Конспект, вопросы билетов и FSRS-6 */}
+      {/* Вкладка 1: Интерактивные формулы, таблицы, мосты, вопросы билетов и FSRS-6 */}
       {subTab === 'overview' && (
         <div className="space-y-5">
+          {interactiveFormulas.length > 0 && (
+            <section className="card space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="lab-h2">Ключевые формулы темы</h2>
+                  <p className="m-0 text-xs lab-muted">
+                    Нажимай на любую букву или переключись в «Дырявый конспект» для проверки памяти.
+                  </p>
+                </div>
+                <div className="seg-group" role="group" aria-label="Режим формул">
+                  <button
+                    type="button"
+                    className="seg-btn"
+                    data-active={formulaMode === 'explore'}
+                    onClick={() => setFormulaMode('explore')}
+                  >
+                    Разбор букв
+                  </button>
+                  <button
+                    type="button"
+                    className="seg-btn"
+                    data-active={formulaMode === 'cloze'}
+                    onClick={() => setFormulaMode('cloze')}
+                  >
+                    Дырявый конспект
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-3">
+                {interactiveFormulas.map((block, idx) => (
+                  <div key={`${active.id}-${idx}-${formulaMode}`} className="card-subtle p-4 space-y-2">
+                    <div className="text-xs font-semibold uppercase tracking-wide lab-muted">
+                      {block.title}
+                    </div>
+                    <InteractiveFormula parts={block.parts} clozeMode={formulaMode === 'cloze'} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {topicTables.map((table) => (
+            <ComparisonTableCard key={table.id} table={table} />
+          ))}
+
+          {topicBridges.map((bridge) => (
+            <section key={bridge.id} className="card-tint-ct space-y-3">
+              <div className="space-y-1">
+                <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ct)' }}>
+                  Межтемный мост · {bridge.requiredTopics.join(' ∩ ')}
+                </div>
+                <h2 className="lab-h2">{bridge.title}</h2>
+                <p className="m-0 text-sm">{bridge.summary}</p>
+              </div>
+              <div className="katex-display-wrap py-1">
+                <ChemFormula tex={bridge.formulaTex} display />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                {bridge.links.map((lk, i) => (
+                  <div key={i} className="p-2.5 rounded-xl bg-[var(--solid)] border border-[var(--bd)] space-y-0.5">
+                    <div className="font-semibold" style={{ color: 'var(--ac)' }}>{lk.label}</div>
+                    <div className="lab-muted">{lk.detail}</div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+
           {questions.length > 0 && (
             <section className="card space-y-3">
               <h2 className="lab-h2">Экзаменационные вопросы темы</h2>
@@ -370,6 +485,37 @@ export function TopicView({
             </section>
           )}
 
+          {topicAuditor.length > 0 && (
+            <section className="card space-y-3">
+              <div>
+                <h2 className="lab-h2">Дотошный аудитор (4 проверки перед задачами)</h2>
+                <p className="m-0 text-xs lab-muted">
+                  Сначала ответь в уме (выбор метода → стресс-тест → ловушка → мини-проверка), затем раскрой эталон.
+                </p>
+              </div>
+              <div className="space-y-2">
+                {topicAuditor.map((chk, idx) => (
+                  <details key={`${active.id}-aud-${idx}`} className="card-subtle">
+                    <summary className="cursor-pointer font-semibold text-sm flex items-center justify-between gap-2">
+                      <span>
+                        <span style={{ color: 'var(--ac)' }}>{chk.label}:</span> {chk.prompt}
+                      </span>
+                      <span className="text-xs lab-muted shrink-0">ответ</span>
+                    </summary>
+                    <div className="mt-2.5 pt-2.5 border-t border-[var(--bd)] space-y-2 text-sm">
+                      <p className="m-0">{chk.answer}</p>
+                      {chk.formulaTex && (
+                        <div className="katex-display-wrap">
+                          <ChemFormula tex={chk.formulaTex} />
+                        </div>
+                      )}
+                    </div>
+                  </details>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* FSRS-6 фиксация (строго идемпотентна: 1 раз за сессию дня) */}
           <section className="card space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -430,13 +576,72 @@ export function TopicView({
         </div>
       )}
 
-      {/* Вкладка 2: Интерактивная лаборатория */}
-      {subTab === 'lab' && renderLabForTopic(active.id)}
+      {/* Вкладка 2: Интерактивная лаборатория + POE-прогноз */}
+      {subTab === 'lab' && (
+        <div className="space-y-4">
+          {topicPoe && (
+            <section className="card space-y-3" data-poe-topic={active.id}>
+              <div className="space-y-1">
+                <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ac)' }}>
+                  POE-прогноз перед опытом (Predict → Observe → Explain)
+                </div>
+                <div className="text-sm sm:text-base font-semibold">{topicPoe.question}</div>
+              </div>
+              <div className="grid grid-cols-1 gap-2">
+                {topicPoe.options.map((opt, idx) => {
+                  const isChosen = poePick === idx;
+                  const isRight = idx === topicPoe.correctIndex;
+                  let border = 'var(--bd-strong)';
+                  let bg = 'var(--solid)';
+                  if (poePick !== null) {
+                    if (isRight) {
+                      border = 'var(--ct)';
+                      bg = 'var(--ct-soft)';
+                    } else if (isChosen) {
+                      border = 'var(--bad)';
+                      bg = 'var(--bad-soft)';
+                    }
+                  }
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={poePick !== null && !isChosen && !isRight}
+                      onClick={() => setPoePick(idx)}
+                      className="text-left px-3.5 py-2.5 rounded-xl border text-sm cursor-pointer transition-colors"
+                      style={{ borderColor: border, background: bg }}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+              {poePick !== null && (
+                <div className={poePick === topicPoe.correctIndex ? 'card-tint-ct space-y-2 text-sm' : 'card-tint-bad space-y-2 text-sm'}>
+                  <div className="font-semibold">
+                    {poePick === topicPoe.correctIndex ? 'Прогноз точный!' : 'Сверь с реальным опытом:'}
+                  </div>
+                  <p className="m-0">{topicPoe.explanation}</p>
+                  {topicPoe.formulaTex && (
+                    <div className="katex-display-wrap">
+                      <ChemFormula tex={topicPoe.formulaTex} />
+                    </div>
+                  )}
+                  <div className="text-xs lab-muted">{topicPoe.labCheckPrompt}</div>
+                </div>
+              )}
+            </section>
+          )}
+          {renderLabForTopic(active.id)}
+        </div>
+      )}
 
-      {/* Вкладка 3: Все задачи темы */}
+      {/* Вкладка 3: Все задачи темы (или тренажёр ионов для EXT_BIO_S/D/P) */}
       {subTab === 'problems' && (
         <section className="space-y-3">
-          {topicProblems.length === 0 ? (
+          {bioIonGroup ? (
+            <IonReactionsQuiz lockedGroup={bioIonGroup} />
+          ) : topicProblems.length === 0 ? (
             <div className="card text-sm lab-muted">
               Для этой темы нет отдельных расчётных задач — проверь знания в лаборатории и в разделе «Экзамен».
             </div>

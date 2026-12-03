@@ -7,7 +7,7 @@ import { build46DayRoute, buildCurriculum } from '../core/curriculum';
 import type { Grade } from '../core/fsrs6';
 import { EXAM_QUESTIONS_45 } from '../data/pimuExamBank';
 import { useExamCountdown } from '../state/examCountdown';
-import { progressActions, progressStore } from '../state/progress';
+import { isBlindAuditDue, progressActions, progressStore } from '../state/progress';
 import { markNodeKnown, reviewNode, todayQueue, type QueueItem } from '../state/session';
 import { settingsActions, settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
@@ -194,14 +194,16 @@ export function TodayView({ nav }: { nav: NavApi }) {
           </div>
 
           {primaryItem.nodeId && (primaryItem.kind === 'new_topic' || primaryItem.kind === 'warmup' || primaryItem.kind === 'straggler') && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs lab-muted">
-              <span>1. Физическая модель</span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs lab-muted">
+              <span>1. Разминка FSRS</span>
               <span aria-hidden="true">·</span>
-              <span>2. Расшифровка формул</span>
+              <span>2. POE и лаборатория</span>
               <span aria-hidden="true">·</span>
-              <span>3. Задачи с диагностикой</span>
+              <span>3. Формулы и Cloze</span>
               <span aria-hidden="true">·</span>
-              <span>4. Фиксация в памяти</span>
+              <span>4. Задачи и аудитор</span>
+              <span aria-hidden="true">·</span>
+              <span>5. Итог</span>
             </div>
           )}
 
@@ -240,6 +242,26 @@ export function TodayView({ nav }: { nav: NavApi }) {
               </button>
             )}
           </div>
+        </section>
+      )}
+
+      {isBlindAuditDue(progress) && (
+        <section className="card-tint-ac flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div className="space-y-0.5">
+            <div className="font-semibold" style={{ color: 'var(--ac)' }}>
+              Готов слепой аудит памяти (накоплено ≥ 120 XP)
+            </div>
+            <div className="text-xs lab-muted">
+              3 задачи из изученных тем без ярлыка, подсказок и справочника — проверяем перенос в долгую память.
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary shrink-0"
+            onClick={() => nav.go('exam', { examMode: 'audit' })}
+          >
+            Пройти аудит →
+          </button>
         </section>
       )}
 

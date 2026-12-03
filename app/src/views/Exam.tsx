@@ -6,6 +6,7 @@
  *  - Чек-лист всех 45 / 32 экзаменационных вопросов ПИМУ. */
 import { useEffect, useMemo, useState } from 'react';
 import { buildTicket, toBlindItemDTO, type Ticket } from '../core/ticketGenerator';
+import { getTicketSkeleton } from '../data/pedagogyPack';
 import { EXAM_QUESTIONS_45, WEEK1_PROBLEMS } from '../data/pimuExamBank';
 import { PHOTO_TASKS_33 } from '../data/pimuExtraBank';
 import { CONTROL_SETS, getTaskSpec } from '../state/problemSpecs';
@@ -14,6 +15,7 @@ import { buildTicketPool } from '../state/session';
 import { settingsActions, settingsStore } from '../state/settings';
 import { useStore } from '../state/store';
 import { Bar } from '../ui/Bar';
+import { ChemFormula } from '../ui/ChemFormula';
 import { Pair } from '../ui/Pair';
 import { ProblemCard } from '../ui/ProblemCard';
 
@@ -116,6 +118,23 @@ export function ExamView({
   const [timerSec, setTimerSec] = useState<number>(180);
   const [timerRunning, setTimerRunning] = useState(false);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+
+  // 3-минутный тренажёр скелетов «Святая Троица билета» (для Дней 39–42 и вкладки «Вопросы»)
+  const [activeSkeletonId, setActiveSkeletonId] = useState<number | null>(null);
+  const [skeletonDraft, setSkeletonDraft] = useState('');
+  const [skeletonRevealed, setSkeletonRevealed] = useState(false);
+  const [skelTimerSec, setSkelTimerSec] = useState(180);
+  const [skelTimerRunning, setSkelTimerRunning] = useState(false);
+  const [checklistFilter, setChecklistFilter] = useState<'all' | 'open' | 'done' | 'ext'>('all');
+  const [checklistQuery, setChecklistQuery] = useState('');
+
+  useEffect(() => {
+    if (!skelTimerRunning || skelTimerSec <= 0) return;
+    const id = window.setInterval(() => {
+      setSkelTimerSec((s) => (s <= 1 ? 0 : s - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [skelTimerRunning, skelTimerSec]);
 
   // Синхронизация блокировки справочника на время любого активного слепого режима
   const isBlindActive = controlActive || auditActive || (ticket !== null && !ticketRevealed);
@@ -618,34 +637,222 @@ export function ExamView({
         </div>
       )}
 
-      {/* ── Режим 4: Чек-лист вопросов программы (45 / 32) ─────────────────── */}
-      {mode === 'checklist' && (
+      {/* ── Режим 4: Чек-лист вопросов программы (45 / 32) + 3-мин скелеты ответа ── */}
+      {mode === 'checklist' && (() => {
+        const qNorm = checklistQuery.trim().toLowerCase();
+        const openQuestions = scopedQuestions.filter((q) => !progress.closed.includes(q.id));
+        const filteredQuestions = scopedQuestions.filter((q) => {
+          const isDone = progress.closed.includes(q.id);
+          if (checklistFilter === 'open' && isDone) return false;
+          if (checklistFilter === 'done' && !isDone) return false;
+          if (checklistFilter === 'ext' && q.id <= 32) return false;
+          if (qNorm && !q.title.toLowerCase().includes(qNorm) && !String(q.id).includes(qNorm)) {
+            return false;
+          }
+          return true;
+        });
+
+        const launchSkeleton = (qid: number) => {
+          setActiveSkeletonId(qid);
+          setSkeletonDraft('');
+          setSkeletonRevealed(false);
+          setSkelTimerSec(180);
+          setSkelTimerRunning(true);
+        };
+
+        const launchRandomOpen = () => {
+          const pool = openQuestions.length > 0 ? openQuestions : scopedQuestions;
+          if (pool.length === 0) return;
+          const others = pool.filter((q) => q.id !== activeSkeletonId);
+          const src = others.length > 0 ? others : pool;
+          const pick = src[Math.floor(Math.random() * src.length)];
+          launchSkeleton(pick.id);
+        };
+
+        return (
         <section className="card space-y-4">
-          <Bar label="Готовность по экзаменационным вопросам" value={closedCount} max={maxQ} tone="ct" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Bar label="Готовность по экзаменационным вопросам" value={closedCount} max={maxQ} tone="ct" />
+            <button
+              type="button"
+              className="btn btn-primary btn-sm shrink-0"
+              onClick={launchRandomOpen}
+            >
+              Случайный незакрытый скелет (3 мин) →
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="seg-group flex-wrap">
+              <button type="button" className="seg-btn" data-active={checklistFilter === 'all'} onClick={() => setChecklistFilter('all')}>
+                Все ({scopedQuestions.length})
+              </button>
+              <button type="button" className="seg-btn" data-active={checklistFilter === 'open'} onClick={() => setChecklistFilter('open')}>
+                Не закрыты ({openQuestions.length})
+              </button>
+              <button type="button" className="seg-btn" data-active={checklistFilter === 'done'} onClick={() => setChecklistFilter('done')}>
+                Закрыты ({closedCount})
+              </button>
+              {maxQ === 45 && (
+                <button type="button" className="seg-btn" data-active={checklistFilter === 'ext'} onClick={() => setChecklistFilter('ext')}>
+                  №33–45 (компл./ионы)
+                </button>
+              )}
+            </div>
+            <input
+              type="search"
+              className="chem-input chem-input-sans text-xs sm:text-sm min-w-[180px] flex-1 max-w-xs"
+              placeholder="Поиск вопроса (номер или слово)..."
+              value={checklistQuery}
+              onChange={(e) => setChecklistQuery(e.target.value)}
+            />
+          </div>
+
+          {activeSkeletonId !== null && (() => {
+            const q = scopedQuestions.find((x) => x.id === activeSkeletonId);
+            if (!q) return null;
+            const sk = getTicketSkeleton(q.id);
+            const done = progress.closed.includes(q.id);
+            const smm = String(Math.floor(skelTimerSec / 60)).padStart(2, '0');
+            const sss = String(skelTimerSec % 60).padStart(2, '0');
+            return (
+              <div className="card-subtle p-4 space-y-3 border border-[var(--ac)]" data-skeleton-drill={q.id}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold" style={{ color: 'var(--ac)' }}>
+                      3-минутный скелет · Вопрос №{q.id}
+                    </div>
+                    <h3 className="lab-h3 text-base">{q.title}</h3>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="px-2.5 py-1 rounded-lg border border-[var(--bd-strong)] bg-[var(--solid)] num text-xs font-semibold">
+                      {smm}:{sss}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setSkelTimerRunning((r) => !r)}
+                    >
+                      {skelTimerRunning ? 'Пауза' : 'Старт'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => {
+                        setActiveSkeletonId(null);
+                        setSkelTimerRunning(false);
+                      }}
+                    >
+                      Закрыть ✕
+                    </button>
+                  </div>
+                </div>
+
+                <textarea
+                  className="chem-input chem-input-sans min-h-[84px]"
+                  placeholder="Напиши по памяти за 3 минуты: 1) суть, 2) главные формулы, 3) клиническая связка, 4) типичная ловушка..."
+                  value={skeletonDraft}
+                  onChange={(e) => setSkeletonDraft(e.target.value)}
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {!skeletonRevealed ? (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        setSkeletonRevealed(true);
+                        setSkelTimerRunning(false);
+                      }}
+                    >
+                      Сверить со скелетом (4 опоры) →
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={done ? 'btn btn-sm' : 'btn btn-mint btn-sm'}
+                      onClick={() => progressActions.toggleClosed(q.id)}
+                    >
+                      {done ? '✓ Вопрос закрыт (снять отметку)' : '✓ Зачесть вопрос №' + q.id}
+                    </button>
+                  )}
+                </div>
+
+                {skeletonRevealed && (
+                  <div className="card-tint-ct space-y-2.5 text-sm">
+                    <div>
+                      <div className="text-xs font-semibold lab-muted">1. Суть</div>
+                      <p className="m-0">{sk.essence}</p>
+                    </div>
+                    {sk.formulasLatex.length > 0 && (
+                      <div>
+                        <div className="text-xs font-semibold lab-muted mb-1">2. Ключевые формулы</div>
+                        <div className="flex flex-wrap gap-2">
+                          {sk.formulasLatex.map((tex, idx) => (
+                            <span key={idx} className="px-2.5 py-1 rounded-lg bg-[var(--solid)] border border-[var(--bd)] katex-display-wrap">
+                              <ChemFormula tex={tex} />
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {sk.clinicalAnchors.length > 0 && (
+                      <div className="text-xs">
+                        <strong>3. Клиника:</strong> {sk.clinicalAnchors.join(' · ')}
+                      </div>
+                    )}
+                    {sk.traps.length > 0 && (
+                      <div className="text-xs" style={{ color: 'var(--co)' }}>
+                        <strong>4. Ловушка:</strong> {sk.traps.join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            {scopedQuestions.map((q) => {
+            {filteredQuestions.map((q) => {
               const done = progress.closed.includes(q.id);
               return (
-                <button
+                <div
                   key={q.id}
-                  type="button"
-                  onClick={() => progressActions.toggleClosed(q.id)}
-                  className="text-left p-3 rounded-xl border transition-colors flex items-start gap-2.5 cursor-pointer"
+                  className="p-3 rounded-xl border transition-colors flex items-start justify-between gap-2.5"
                   style={{
                     background: done ? 'var(--ct-soft)' : 'var(--bg-elev)',
                     borderColor: done ? 'var(--ct)' : 'var(--bd)',
                   }}
                 >
-                  <span className="num font-bold text-sm shrink-0 whitespace-nowrap" style={{ color: done ? 'var(--ct)' : 'var(--mu)' }}>
-                    {done ? '✓' : '○'} №{q.id}
-                  </span>
-                  <span className="text-sm">{q.title}</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => progressActions.toggleClosed(q.id)}
+                    className="text-left flex items-start gap-2.5 cursor-pointer flex-1 min-w-0 bg-transparent border-0 p-0 text-inherit"
+                  >
+                    <span className="num font-bold text-sm shrink-0 whitespace-nowrap" style={{ color: done ? 'var(--ct)' : 'var(--mu)' }}>
+                      {done ? '✓' : '○'} №{q.id}
+                    </span>
+                    <span className="text-sm">{q.title}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost shrink-0"
+                    onClick={() => launchSkeleton(q.id)}
+                  >
+                    3-мин скелет
+                  </button>
+                </div>
               );
             })}
           </div>
+          {filteredQuestions.length === 0 && (
+            <div className="card-subtle text-sm lab-muted">
+              По текущему фильтру вопросов не найдено.
+            </div>
+          )}
         </section>
-      )}
+        );
+      })()}
     </div>
   );
 }
